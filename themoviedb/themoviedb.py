@@ -22,595 +22,224 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-import asyncio
-import datetime
-import urllib.parse
-import xml.etree.ElementTree as ET
-from datetime import datetime as dt
-from typing import Any
+from __future__ import annotations
 
-import aiohttp
+import asyncio
+import re
+
 import discord
+from dcv2nav import SelectPaginator
 from discord.ext import tasks
 from red_commons.logging import getLogger
 from redbot.core import Config, app_commands, commands
-from redbot.core.utils.views import SetApiView, SimpleMenu
 
-from .tmdb_utils import PREDEFINED_CHANNELS, fetch_tmdb, search_and_display
-from .tmdb_views import MediaType
+from .api import MOVIE, PERSON, TMDB, TV
+from .notifier import Notifier
+from .pages import EMOJI, build_page, build_person_page, label, person_label, single_view
+from .panels import KeyPanel, StudioPanel
 
+log = getLogger("red.maxcogs.themoviedb")
 
-logger = getLogger("red.maxcogs.themoviedb")
+ID_QUERY = re.compile(r"tmdb:(\d+)")
+MAX_RESULTS = 20
+NO_KEY = "The bot owner has not set a TMDB API key yet."
 
 
 class TheMovieDB(commands.Cog):
     """
-    Search for informations of movies and TV shows from themoviedb.org.
+    Search for movies and TV shows from themoviedb.org.
     """
 
     __author__ = "MAX"
-    __version__ = "2.8.0"
+    __version__ = "3.0.0"
     __docs__ = "https://github.com/ltzmax/maxcogs/blob/master/docs/TheMovieDB.md"
 
-    def __init__(self, bot):
+    def __init__(self, bot) -> None:
         self.bot = bot
         self.config: Config = Config.get_conf(
             self, identifier=1111238727729911, force_registration=True
         )
-        default_guild = {
-            "notification_channel": None,
-            "channels_status": {},
-            "ping_role": None,
-            "use_webhook": True,
-        }
-        self.config.register_guild(**default_guild)
-        self.session = aiohttp.ClientSession()
-        self.check_for_new_trailers.start()
+        self.config.register_guild(
+            notification_channel=None,
+            channels_status={},
+            ping_role=None,
+            use_webhook=True,
+        )
+        self.tmdb = TMDB(bot)
+        self.notifier = Notifier(self)
+
+    async def cog_load(self) -> None:
+        await self.tmdb.start()
+        self.notify_loop.start()
 
     async def cog_unload(self) -> None:
-        """Clean up on cog unload."""
-        self.check_for_new_trailers.cancel()
-        if hasattr(self, "session") and self.session:
-            if not self.session.closed:
-                try:
-                    await asyncio.wait_for(self.session.close(), timeout=5.0)
-                    logger.info(f"Session closed successfully: {self.session.closed}")
-                except asyncio.TimeoutError:
-                    logger.warning("Session close timed out forcing shutdown.")
-                except Exception as e:
-                    logger.error(f"Error closing session: {e}", exc_info=True)
-            else:
-                logger.info("Session already closed.")
-        logger.info("Cog unload complete.")
+        self.notify_loop.cancel()
+        await self.tmdb.close()
 
     def format_help_for_context(self, ctx: commands.Context) -> str:
-        """Thanks Sinbad!"""
         pre_processed = super().format_help_for_context(ctx)
-        return f"{pre_processed}\n\nAuthor: {self.__author__}\nCog Version: {self.__version__}\nDocs: {self.__docs__}"
+        return (
+            f"{pre_processed}\n\nAuthor: {self.__author__}\n"
+            f"Cog Version: {self.__version__}\nDocs: {self.__docs__}"
+        )
 
     async def red_delete_data_for_user(self, **kwargs) -> None:
-        """Nothing to delete."""
         return
 
-    async def fetch_feed(self, youtube_channel_id: str):
-        url = f"https://www.youtube.com/feeds/videos.xml?channel_id={youtube_channel_id}"
-        try:
-            async with self.session.get(url) as resp:
-                if resp.status == 200:
-                    return await resp.text()
-                elif resp.status == 404:
-                    logger.warning(
-                        f"YouTube RSS 404 (channel probably deleted, disabled or renamed channel name): {youtube_channel_id}"
-                    )
-                    return None
-                else:
-                    logger.warning(f"YouTube RSS returned {resp.status} for {youtube_channel_id}")
-                    return None
-        except aiohttp.ClientError as e:
-            logger.error(
-                f"Exception fetching YouTube RSS {youtube_channel_id}: {e}", exc_info=True
-            )
-            return None
-
-    async def get_or_create_webhook(self, channel: discord.TextChannel) -> discord.Webhook | None:
-        our_name = "Trailer Notifications"
-        try:
-            webhooks = await channel.webhooks()
-            for wh in webhooks:
-                if wh.name == our_name and wh.user == self.bot.user:
-                    return wh
-        except discord.Forbidden:
-            logger.warning(
-                f"Missing Manage Webhooks in {channel}. disabling webhooks for this server"
-            )
-            await self.config.guild(channel.guild).use_webhook.set(False)
-            return None
-        except discord.HTTPException as e:
-            logger.error(f"Failed to list webhooks in {channel}: {e}")
-            return None
-
-        try:
-            webhook = await channel.create_webhook(name=our_name)
-            return webhook
-        except discord.Forbidden:
-            await self.config.guild(channel.guild).use_webhook.set(False)
-            return None
-        except discord.HTTPException as e:
-            if e.code == 30007:  # max webhooks
-                await self.config.guild(channel.guild).use_webhook.set(False)
-                logger.warning(f"Max webhooks reached in {channel}. disabled")
-            return None
-
-    async def send_notification(
-        self, channel: discord.TextChannel, webhook: discord.Webhook | None, content: str
-    ):
-        full_content = content.strip()
-        if webhook:
-            try:
-                await webhook.send(
-                    content=full_content,
-                    username=self.bot.user.display_name,
-                    avatar_url=self.bot.user.avatar.url if self.bot.user.avatar else None,
-                    allowed_mentions=discord.AllowedMentions(roles=True),
-                    wait=True,
-                )
-                return
-            except discord.NotFound:
-                logger.info(f"Webhook gone in {channel} recreating next loop")
-                try:
-                    for wh in await channel.webhooks():
-                        if wh.name == "Trailer Notifications":
-                            await wh.delete()
-                except discord.HTTPException as e:
-                    logger.warning(f"Failed to clean up stale webhook in {channel}: {e}")
-            except (discord.Forbidden, discord.HTTPException) as e:
-                logger.warning(f"Webhook failed ({e}). disabling webhooks for this server")
-                await self.config.guild(channel.guild).use_webhook.set(False)
-
-        try:
-            await channel.send(full_content, allowed_mentions=discord.AllowedMentions(roles=True))
-        except discord.Forbidden:
-            logger.error(f"Bot lost send permission in notification channel {channel}")
-        except discord.HTTPException as e:
-            logger.error(f"Failed to send trailer notification: {e}")
-
-    async def check_trailers(self, guild: discord.Guild):
-        data = await self.config.guild(guild).all()
-        chan_id = data.get("notification_channel")
-        if not chan_id:
-            return
-
-        channel = guild.get_channel(chan_id)
-        if not channel or not channel.permissions_for(guild.me).send_messages:
-            return
-
-        webhook = None
-        if data.get("use_webhook", True) and guild.me.guild_permissions.manage_webhooks:
-            webhook = await self.get_or_create_webhook(channel)
-
-        ping_role = guild.get_role(data.get("ping_role")) if data.get("ping_role") else None
-        mention = f"{ping_role.mention} " if ping_role else ""
-
-        statuses = data.get("channels_status", {})
-        enabled_channels = {
-            k: v
-            for k, v in PREDEFINED_CHANNELS.items()
-            if statuses.get(k, {}).get("enabled", False)
-        }
-        if not enabled_channels:
-            return
-
-        sem = asyncio.Semaphore(6)
-
-        async def fetch_one(key, info):
-            async with sem:
-                url = f"https://www.youtube.com/feeds/videos.xml?channel_id={info['id']}"
-                try:
-                    async with self.session.get(
-                        url, timeout=aiohttp.ClientTimeout(total=15)
-                    ) as resp:
-                        if resp.status == 200:
-                            return key, info, await resp.text()
-                        else:
-                            logger.debug(f"RSS {resp.status} for {info['name']} ({info['id']})")
-                            return key, info, None
-                except aiohttp.ClientError as e:
-                    logger.error(f"Exception fetching {info['name']}: {e}")
-                    return key, info, None
-
-        fetch_tasks = [fetch_one(k, v) for k, v in enabled_channels.items()]
-        results = await asyncio.gather(*fetch_tasks)
-
-        updates = {}
-        for key, info, feed in results:
-            if not feed:
-                continue
-
-            try:
-                root = ET.fromstring(feed)
-                entries = root.findall("{http://www.w3.org/2005/Atom}entry")
-                if not entries:
-                    continue
-
-                latest = entries[0]
-                video_id = latest.find("{http://www.youtube.com/xml/schemas/2015}videoId").text
-                published = latest.find("{http://www.w3.org/2005/Atom}published").text.replace(
-                    "Z", "+00:00"
-                )
-                published_ts = datetime.datetime.fromisoformat(published).timestamp()
-                link = latest.find("{http://www.w3.org/2005/Atom}link").attrib["href"]
-                title = latest.find("{http://www.w3.org/2005/Atom}title").text
-                last_ts = statuses.get(key, {}).get("last_published_ts", 0)
-                last_vid = statuses.get(key, {}).get("last_video_id")
-
-                if video_id == last_vid or published_ts <= last_ts:
-                    continue
-                if "/shorts/" in link:
-                    continue
-
-                updates[key] = {
-                    "last_published_ts": published_ts,
-                    "last_video_id": video_id,
-                }
-                message = f"{mention}**{info['name']}** just uploaded:\n**{title}**\n{link}"
-                await self.send_notification(channel, webhook, message)
-
-            except ET.ParseError:
-                continue
-
-        if updates:
-            async with self.config.guild(guild).channels_status() as s:
-                for k, v in updates.items():
-                    s.setdefault(k, {}).update(v)
-
     @tasks.loop(minutes=5)
-    async def check_for_new_trailers(self):
-        if not self.bot.is_ready():
-            return
-        sem = asyncio.Semaphore(10)
+    async def notify_loop(self) -> None:
+        try:
+            await self.notifier.run()
+        except Exception:
+            log.exception("Trailer check failed.")
 
-        async def check_one(guild_id):
-            async with sem:
-                guild = self.bot.get_guild(guild_id)
-                if guild:
-                    await self.check_trailers(guild)
-
-        guild_ids = await self.config.all_guilds()
-        await asyncio.gather(*[check_one(gid) for gid in guild_ids])
-
-    @check_for_new_trailers.before_loop
-    async def before_check_for_new_trailers(self) -> None:
+    @notify_loop.before_loop
+    async def _before_notify_loop(self) -> None:
         await self.bot.wait_until_ready()
 
-    @commands.group()
-    @commands.admin_or_permissions(manage_guild=True)
-    async def tmdbset(self, ctx: commands.Context):
-        """
-        Configure TheMovieDB cog settings.
-        """
+    async def _lookup(self, ctx: commands.Context, kind: str, query: str) -> None:
+        if not await self.tmdb.key():
+            return await ctx.send(NO_KEY)
 
-    @tmdbset.command(name="webhook")
-    async def set_webhook(self, ctx: commands.Context, use_webhook: bool) -> None:
-        """
-        Enable or disable the use of webhooks for trailer notifications.
-        """
-        if not ctx.guild.me.guild_permissions.manage_webhooks:
-            return await ctx.send("I need the `Manage Webhooks` permission to use webhooks.")
-
-        webhook_status = "enabled" if use_webhook else "disabled"
-        await self.config.guild(ctx.guild).use_webhook.set(use_webhook)
-        await ctx.send(f"Webhook usage for trailer notifications has been {webhook_status}.")
-
-    @tmdbset.command(name="channel")
-    async def set_channel(
-        self, ctx: commands.Context, channel: discord.TextChannel | None = None
-    ) -> None:
-        """Set or unset the channel for video notifications."""
-        guild_data = await self.config.guild(ctx.guild).all()
-        channels_status = guild_data.get("channels_status", {})
-
-        any_enabled = any(status.get("enabled", False) for status in channels_status.values())
-
-        if channel:
-            if not channel.permissions_for(ctx.me).send_messages:
-                return await ctx.send(
-                    f"I don't have permission to send messages in {channel.mention}. Please choose another channel or fix permissions."
-                )
-
-            await self.config.guild(ctx.guild).notification_channel.set(channel.id)
-            msg = f"Video notifications will now be sent to {channel.mention}."
-            if not any_enabled:
-                msg += (
-                    f"\nPlease enable at least one studio with `{ctx.clean_prefix}tmdbset toggle <studio_name>`.\n"
-                    f"Use `{ctx.clean_prefix}tmdbset list` to see available studios."
-                )
-            await ctx.send(msg)
-        else:
-            await self.config.guild(ctx.guild).notification_channel.set(None)
-            msg = "video notifications have been disabled."
-            if any_enabled:
-                msg += "\n(Any enabled studios will remain configured but won't notify until a channel is set again.)"
-            await ctx.send(msg)
-
-    @tmdbset.command(name="toggle")
-    async def toggle_channel(self, ctx: commands.Context, *channel_names: str) -> None:
-        """
-        Toggle notifications for one or more studios, or all studios.
-
-        Use `[p]tmdbset list` to see available studios. Pass 'all' to toggle all studios,
-        or specify multiple studio names to toggle them at once.
-
-        **NOTE**:
-        Videos may include more than just trailers from movies or TV shows, they can also feature behind-the-scenes content or interviews. This is intended to keep you updated on new content from your favorite studios and channels.
-
-        **Examples**:
-        - `[p]tmdbset toggle marvel`
-        - `[p]tmdbset toggle netflix sony amazon`
-        - `[p]tmdbset toggle all`
-
-        **Arguments**:
-        - `<channel_names>`: One or more studio names to toggle, or 'all' to toggle all studios.
-        """
-        if not channel_names:
-            return await ctx.send(
-                f"Please provide at least one studio name or `all`. Use `{ctx.clean_prefix}tmdbset list` to see options."
-            )
-
-        if "all" in [name.lower() for name in channel_names]:
-            if len(channel_names) > 1:
-                return await ctx.send(
-                    f"Cannot combine 'all' with specific studio names. Use `{ctx.clean_prefix}tmdbset toggle all` or list specific studios."
-                )
-
-            channel_keys = list(PREDEFINED_CHANNELS.keys())
-        else:
-            channel_keys = [name.lower() for name in channel_names]
-
-        valid_toggles = []
-        invalid_names = []
-        async with self.config.guild(ctx.guild).channels_status() as statuses:
-            for key in channel_keys:
-                if key not in PREDEFINED_CHANNELS:
-                    invalid_names.append(key)
-                    continue
-                if key not in statuses:
-                    statuses[key] = {"enabled": True, "failure_count": 0}
-                else:
-                    statuses[key]["enabled"] = not statuses[key].get("enabled", False)
-                    statuses[key]["failure_count"] = 0
-                status = "enabled" if statuses[key]["enabled"] else "disabled"
-                valid_toggles.append(f"{PREDEFINED_CHANNELS[key]['name']} (`{key}`): **{status}**")
-
-        response = ""
-        if valid_toggles:
-            response += (
-                "Toggled notifications:\n"
-                + "\n".join(f"- {toggle}" for toggle in valid_toggles)
-                + "\n"
-            )
-        if invalid_names:
-            response += (
-                "\nInvalid studio names: "
-                + ", ".join(f"`{name}`" for name in invalid_names)
-                + f". Use `{ctx.clean_prefix}tmdbset list` to see options."
-            )
-
-        if response:
-            await ctx.send(response.strip())
-        else:
-            await ctx.send(
-                f"No valid studios toggled. Use `{ctx.clean_prefix}tmdbset list` to see options."
-            )
-
-    @tmdbset.command(name="list", aliases=["settings"])
-    async def list_channels(self, ctx: commands.Context) -> None:
-        """List all available studios and their notification status."""
-        guild_data = await self.config.guild(ctx.guild).all()
-        notification_channel_id = guild_data.get("notification_channel")
-        ping_role_id = guild_data.get("ping_role")
-        webhook_status = guild_data.get("use_webhook")
-
-        if notification_channel_id:
-            channel = ctx.guild.get_channel(notification_channel_id)
-            msg = f"Notification Channel: {channel.mention if channel else 'Not Set'}\n"
-        else:
-            msg = "Notification Channel: Not Set\n"
-
-        if ping_role_id:
-            role = ctx.guild.get_role(ping_role_id)
-            msg += f"Ping Role: {role.mention if role else 'Not Set'}\n"
-        else:
-            msg += "Ping Role: Not Set\n"
-
-        msg += f"Use Webhook: {'Enabled' if webhook_status else 'Disabled'}\n"
-        msg += "\nAvailable Studios:\n"
-        channels_status = guild_data.get("channels_status", {})
-        for key, details in PREDEFINED_CHANNELS.items():
-            status = (
-                "Enabled" if channels_status.get(key, {}).get("enabled", False) else "Disabled"
-            )
-            msg += f"- (`{key}`): **{status}** {details['name']}\n"
-
-        pages = []
-        current_page = ""
-        for line in msg.splitlines(keepends=True):
-            if len(current_page) + len(line) > 1900:
-                pages.append(current_page)
-                current_page = line
+        async with ctx.typing():
+            match = ID_QUERY.fullmatch(query.strip())
+            if match:
+                ids = [int(match.group(1))]
             else:
-                current_page += line
-        if current_page:
-            pages.append(current_page)
-        await SimpleMenu(pages, disable_after_timeout=True, timeout=120).start(ctx)
+                found = await self.tmdb.search(kind, query, bool(getattr(ctx.channel, "nsfw", False)))
+                ids = [item["id"] for item in found[:MAX_RESULTS]]
+            if not ids:
+                return await ctx.send(f"No results found for `{query}`.")
+            fetched = await asyncio.gather(*(self.tmdb.details(kind, i) for i in ids))
 
-    @tmdbset.command(name="role")
-    async def set_role(self, ctx: commands.Context, role: discord.Role | None = None) -> None:
-        """Set or unset a role to ping for new video notifications."""
-        if role:
-            if role >= ctx.guild.me.top_role:
-                return await ctx.send("That role is higher than my highest role.")
-            if role.is_default() or role.is_everyone() or role.name == "@here":
-                return await ctx.send("Cannot set `@everyone` or `@here` as ping roles.")
-            await self.config.guild(ctx.guild).ping_role.set(role.id)
-            await ctx.send(f"New video notifications will now ping {role.mention}.")
-        else:
-            await self.config.guild(ctx.guild).ping_role.set(None)
-            await ctx.send("Ping role for video notifications has been disabled ")
+        items = [d for d in fetched if d]
+        if not items:
+            return await ctx.send("TMDB did not answer. Please try again later.")
 
-    @commands.is_owner()
-    @tmdbset.command(name="creds")
-    @commands.bot_has_permissions(embed_links=True)
-    async def tmdbset_creds(self, ctx: commands.Context):
-        """
-        Guide to setting up the TMDB API key.
+        pages = [build_person_page(d) if kind == PERSON else build_page(kind, d) for d in items]
+        if len(pages) == 1:
+            return await ctx.send(view=single_view(pages[0]))
 
-        This command will give you information on how to set up the API key.
-        """
-        msg = (
-            "To use this cog, you need to get an API key from TheMovieDB.org.\n"
-            "Here's how to do it:\n"
-            "1. **Create an account**: Go to <https://www.themoviedb.org/signup> and sign up for an account.\n"
-            "2. **Request a Developer API key**: Go to <https://www.themoviedb.org/settings/api> "
-            "and select the Developer option. Fill out the form and wait for them to approve your request.\n"
-            "3. **Get your API key**: Once approved, you will get your API key. Copy it and use the command:\n"
-            f"`{ctx.clean_prefix}set api tmdb api_key <your api key>`\n"
-            "The API key is used to fetch information about movies and TV shows from TheMovieDB.org."
+        view = SelectPaginator(
+            pages,
+            [person_label(d) if kind == PERSON else label(kind, d) for d in items],
+            ctx,
+            placeholder=f"Choose a result ({len(items)} found)",
+            timeout=180,
+            option_emojis=[EMOJI[kind]] * len(items),
         )
-        default_keys = {"api_key": ""}
-        view = SetApiView("tmdb", default_keys)
-        embed = discord.Embed(
-            title="TMDB API Key",
-            description=msg,
-            colour=await ctx.embed_color(),
-        )
-        embed.set_footer(text="You can also set your API key by using the button.")
-        await ctx.send(embed=embed, view=view)
+        view.message = await ctx.send(view=view)
+
+    async def _suggest(
+        self, interaction: discord.Interaction, current: str, kind: str
+    ) -> list[app_commands.Choice[str]]:
+        if not current.strip():
+            return []
+        found = await self.tmdb.search(kind, current, bool(getattr(interaction.channel, "nsfw", False)))
+        return [
+            app_commands.Choice(
+                name=f"{EMOJI[kind]} {person_label(item) if kind == PERSON else label(kind, item)}"[:100],
+                value=f"tmdb:{item['id']}",
+            )
+            for item in found[:MAX_RESULTS]
+        ]
 
     @commands.hybrid_command(aliases=["movies"])
     @app_commands.describe(query="The movie you want to search for.")
-    @commands.bot_has_permissions(embed_links=True)
-    async def movie(self, ctx: commands.Context, *, query: str):
+    async def movie(self, ctx: commands.Context, *, query: str) -> None:
         """Search for a movie.
 
-        You can write the full name of the movie to get more accurate results.
-
-        **Examples:**
+        **Examples**
         - `[p]movie the dark knight`
         - `[p]movie the lord of the rings`
-
-        **Arguments:**
-        - `<query>` - The movie you want to search for.
         """
-        token = await ctx.bot.get_shared_api_tokens("tmdb")
-        if token.get("api_key") is None:
-            return await ctx.send(
-                "The bot owner has not set up the API key for TheMovieDB. "
-                "Please ask them to set it up."
-            )
-        await search_and_display(ctx, query, MediaType.MOVIE)
+        await self._lookup(ctx, MOVIE, query)
 
     @movie.autocomplete("query")
-    async def movie_autocomplete(
-        self, interaction: discord.Interaction, current: str
-    ) -> list[app_commands.Choice[str]]:
-        """Autocomplete suggestions for movie search, sorted by release date."""
-        if not current:
-            return []
-
-        token = await self.bot.get_shared_api_tokens("tmdb")
-        api_key = token.get("api_key")
-        if not api_key:
-            return []
-
-        include_adult = str(getattr(interaction.channel, "nsfw", False)).lower()
-        encoded_query = urllib.parse.quote(current)
-        url = f"https://api.themoviedb.org/3/search/movie?api_key={api_key}&query={encoded_query}&page=1&include_adult={include_adult}"
-        data = await fetch_tmdb(url, self.session)
-
-        if not data or "results" not in data:
-            return []
-
-        def get_date(item: dict[str, Any]) -> float:
-            date_str = item.get("release_date", "")
-            if not date_str or not isinstance(date_str, str) or len(date_str) < 4:
-                return float("-inf")
-            try:
-                return dt(year=int(date_str[:4]), month=1, day=1).timestamp()
-            except (ValueError, TypeError):
-                return float("-inf")
-
-        sorted_results = sorted(data.get("results", []), key=get_date, reverse=True)
-
-        return [
-            app_commands.Choice(
-                name=f"{result.get('title', 'Unknown')} ({result.get('release_date', '')[:4] or 'N/A'})",
-                value=result.get("title", "Unknown"),
-            )
-            for result in sorted_results[:25]
-        ]
+    async def _movie_suggest(self, interaction: discord.Interaction, current: str):
+        return await self._suggest(interaction, current, MOVIE)
 
     @commands.hybrid_command(aliases=["tv"])
     @app_commands.describe(query="The series you want to search for.")
-    @commands.bot_has_permissions(embed_links=True)
-    async def tvshow(self, ctx: commands.Context, *, query: str):
+    async def tvshow(self, ctx: commands.Context, *, query: str) -> None:
         """Search for a TV show.
 
-        You can write the full name of the TV show to get more accurate results.
-
-        **Examples:**
-        - `[p]tv the office`
+        **Examples**
+        - `[p]tvshow the office`
         - `[p]tv game of thrones`
-
-        **Arguments:**
-        - `<query>` - The TV show you want to search for.
         """
-        token = await ctx.bot.get_shared_api_tokens("tmdb")
-        if token.get("api_key") is None:
-            return await ctx.send(
-                "The bot owner has not set up the API key for TheMovieDB. "
-                "Please ask them to set it up."
-            )
-        await search_and_display(ctx, query, MediaType.TV)
+        await self._lookup(ctx, TV, query)
 
     @tvshow.autocomplete("query")
-    async def tvshow_autocomplete(
-        self, interaction: discord.Interaction, current: str
-    ) -> list[app_commands.Choice[str]]:
-        """Autocomplete suggestions for TV show search, sorted by first air date."""
-        if not current:
-            return []
+    async def _tv_suggest(self, interaction: discord.Interaction, current: str):
+        return await self._suggest(interaction, current, TV)
 
-        token = await self.bot.get_shared_api_tokens("tmdb")
-        api_key = token.get("api_key")
-        if not api_key:
-            return []
+    @commands.hybrid_command(aliases=["actors", "person", "people"])
+    @app_commands.describe(query="The actor or person you want to search for.")
+    async def actor(self, ctx: commands.Context, *, query: str) -> None:
+        """Search for an actor or other film and TV person.
 
-        include_adult = str(getattr(interaction.channel, "nsfw", False)).lower()
-        encoded_query = urllib.parse.quote(current)
-        url = f"https://api.themoviedb.org/3/search/tv?api_key={api_key}&query={encoded_query}&page=1&include_adult={include_adult}"
-        data = await fetch_tmdb(url, self.session)
+        **Examples**
+        - `[p]actor keanu reeves`
+        - `[p]actor christopher nolan`
+        """
+        await self._lookup(ctx, PERSON, query)
 
-        if not data or "results" not in data:
-            return []
+    @actor.autocomplete("query")
+    async def _actor_suggest(self, interaction: discord.Interaction, current: str):
+        return await self._suggest(interaction, current, PERSON)
 
-        def get_date(item: dict[str, Any]) -> float:
-            date_str = item.get("first_air_date", "")
-            if not date_str or not isinstance(date_str, str) or len(date_str) < 4:
-                return float("-inf")
-            try:
-                return dt(year=int(date_str[:4]), month=1, day=1).timestamp()
-            except (ValueError, TypeError) as e:
-                logger.error(
-                    f"Error parsing date '{date_str}' for item {item.get('name', 'Unknown')}: {e}"
-                )
-                return float("-inf")
+    @commands.guild_only()
+    @commands.admin_or_permissions(manage_guild=True)
+    @commands.group(invoke_without_command=True)
+    async def tmdbset(self, ctx: commands.Context) -> None:
+        """Set up trailer notifications. Without a subcommand, opens the settings panel."""
+        await StudioPanel(self, ctx).start(ctx)
 
-        sorted_results = sorted(data.get("results", []), key=get_date, reverse=True)
+    @tmdbset.command(name="studios", aliases=["settings", "list"])
+    async def tmdbset_studios(self, ctx: commands.Context) -> None:
+        """Open the panel to pick which studios to follow."""
+        await StudioPanel(self, ctx).start(ctx)
 
-        return [
-            app_commands.Choice(
-                name=f"{result.get('name', 'Unknown')} ({result.get('first_air_date', '')[:4] or 'N/A'})",
-                value=result.get("name", "Unknown"),
-            )
-            for result in sorted_results[:25]
-        ]
+    @tmdbset.command(name="channel")
+    async def tmdbset_channel(
+        self, ctx: commands.Context, channel: discord.TextChannel | None = None
+    ) -> None:
+        """Set the channel for trailer notifications. Leave empty to turn them off."""
+        if channel is None:
+            await self.config.guild(ctx.guild).notification_channel.set(None)
+            return await ctx.send("Trailer notifications are turned off.")
+        if not channel.permissions_for(ctx.me).send_messages:
+            return await ctx.send(f"I can't send messages in {channel.mention}.")
+        await self.config.guild(ctx.guild).notification_channel.set(channel.id)
+        await ctx.send(
+            f"Trailers will be posted in {channel.mention}. "
+            f"Pick studios with `{ctx.clean_prefix}tmdbset`."
+        )
+
+    @tmdbset.command(name="role")
+    async def tmdbset_role(self, ctx: commands.Context, role: discord.Role | None = None) -> None:
+        """Set the role to ping for new trailers. Leave empty to stop pinging."""
+        if role is None:
+            await self.config.guild(ctx.guild).ping_role.set(None)
+            return await ctx.send("Trailers will no longer ping a role.")
+        if role.is_default():
+            return await ctx.send("I won't ping `@everyone`.")
+        if role >= ctx.guild.me.top_role:
+            return await ctx.send("That role is higher than my highest role.")
+        await self.config.guild(ctx.guild).ping_role.set(role.id)
+        await ctx.send(f"New trailers will ping {role.mention}.", allowed_mentions=discord.AllowedMentions.none())
+
+    @tmdbset.command(name="webhook")
+    async def tmdbset_webhook(self, ctx: commands.Context, enabled: bool) -> None:
+        """Turn webhooks on or off for trailer notifications."""
+        if enabled and not ctx.guild.me.guild_permissions.manage_webhooks:
+            return await ctx.send("I need the **Manage Webhooks** permission first.")
+        await self.config.guild(ctx.guild).use_webhook.set(enabled)
+        await ctx.send(f"Webhooks are now {'on' if enabled else 'off'}.")
+
+    @commands.is_owner()
+    @tmdbset.command(name="creds")
+    async def tmdbset_creds(self, ctx: commands.Context) -> None:
+        """How to set the TMDB API key."""
+        await ctx.send(view=KeyPanel(self.bot, ctx.clean_prefix))
