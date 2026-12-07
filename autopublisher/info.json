@@ -11,8 +11,7 @@
     "tags": [
         "news",
         "autopublish",
-        "autopublisher",
-        "Dashboard Integrated"
+        "autopublisher"
     ],
     "permissions": [
         "manage_messages",
@@ -20,7 +19,7 @@
         "read_message_history",
         "send_messages"
     ],
-    "requirements": ["apscheduler", "tabulate"],
+    "requirements": ["pillow"],
     "min_python_version": [
         3,
         10,

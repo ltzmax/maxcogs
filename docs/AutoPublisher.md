@@ -1,6 +1,6 @@
 # AutoPublisher
 
-Automatically publish messages in news channels.
+Automatically publish messages in announcement channels.
 
 ## [p]autopublisher
 
@@ -11,54 +11,46 @@ Manage AutoPublisher settings.<br/>
  - Aliases: `aph and autopub`
  - Checks: `guild_only`
 
-### [p]autopublisher settings
+### [p]autopublisher stats
 
-Display current AutoPublisher settings.<br/>
+Show how many messages have been published, with a chart.<br/>
 
- - Usage: `[p]autopublisher settings`
- - Aliases: `view`
+ - Usage: `[p]autopublisher stats`
+ - Restricted to: `BOT_OWNER`
 
 ### [p]autopublisher ignorechannel
 
-Ignore or unignore news channels for AutoPublisher.<br/>
+Ignore or stop ignoring announcement channels.<br/>
 
- - Usage: `[p]autopublisher ignorechannel [channels=None]`
+Give one or more channels to flip them, or use `settings` to pick from a menu.<br/>
 
-### [p]autopublisher toggle
-
-Toggle AutoPublisher on or off.<br/>
-
- - Usage: `[p]autopublisher toggle`
-
-### [p]autopublisher reset
-
-Reset guild-specific AutoPublisher settings.<br/>
-
- - Usage: `[p]autopublisher reset`
+ - Usage: `[p]autopublisher ignorechannel <channels>`
 
 ### [p]autopublisher settimezone
 
-Set the bot's timezone for reset schedules.<br/>
+Set the timezone the stats count days in.<br/>
 
-Default timezone is UTC if not set by user or invalid.<br/>
-Use the format `Continent/City`.<br/>
-Find your timezone here: https://whatismyti.me/<br/>
+Counters reset at midnight in this timezone, for example `Europe/Oslo`.<br/>
+See https://whatismyti.me<br/>
 
  - Usage: `[p]autopublisher settimezone <timezone>`
  - Restricted to: `BOT_OWNER`
 
-Extended Arg Info
+### [p]autopublisher toggle
 
-> ### timezone: str
-> ```
-> A timezone is optional, use https://whatismyti.me to find your timezone.
-> ```
+Turn AutoPublisher on or off.<br/>
 
-### [p]autopublisher stats
+ - Usage: `[p]autopublisher toggle`
 
-Show statistics for published messages.<br/>
+### [p]autopublisher settings
 
-This shows global stats across all servers in an interactive view.<br/>
+Open the AutoPublisher settings.<br/>
 
- - Usage: `[p]autopublisher stats`
- - Restricted to: `BOT_OWNER`
+ - Usage: `[p]autopublisher settings`
+ - Aliases: `view`
+
+### [p]autopublisher reset
+
+Reset this server's AutoPublisher settings.<br/>
+
+ - Usage: `[p]autopublisher reset`
