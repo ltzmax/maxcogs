@@ -38,6 +38,7 @@ from .notifier import Notifier
 from .pages import EMOJI, build_page, build_person_page, label, person_label, single_view
 from .panels import KeyPanel, StudioPanel
 
+
 log = getLogger("red.maxcogs.themoviedb")
 
 ID_QUERY = re.compile(r"tmdb:(\d+)")

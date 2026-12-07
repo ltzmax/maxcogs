@@ -31,6 +31,7 @@ import discord
 
 from .api import IMAGE, MOVIE, PERSON, TV, date_of, title_of
 
+
 EMOJI = {MOVIE: "🎥", TV: "📺", PERSON: "👤"}
 
 

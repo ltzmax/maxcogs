@@ -30,6 +30,7 @@ from typing import Any
 import aiohttp
 from red_commons.logging import getLogger
 
+
 log = getLogger("red.maxcogs.themoviedb.api")
 
 BASE = "https://api.themoviedb.org/3"

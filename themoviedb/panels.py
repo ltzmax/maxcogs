@@ -25,11 +25,13 @@ SOFTWARE.
 from __future__ import annotations
 
 import contextlib
-from typing import Any, Awaitable, Callable
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import discord
 
 from .studios import STUDIOS
+
 
 CHUNK = 25
 KEY_URL = "https://www.themoviedb.org/settings/api"
@@ -45,7 +47,7 @@ class _Button(discord.ui.Button):
 
 
 class _StudioSelect(discord.ui.Select):
-    def __init__(self, panel: "StudioPanel", keys: list[str], enabled: set[str], disabled: bool):
+    def __init__(self, panel: StudioPanel, keys: list[str], enabled: set[str], disabled: bool):
         super().__init__(
             placeholder="Studios to follow",
             min_values=0,

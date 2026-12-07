@@ -35,6 +35,7 @@ from red_commons.logging import getLogger
 
 from .studios import STUDIOS
 
+
 log = getLogger("red.maxcogs.themoviedb.notifier")
 
 FEED = "https://www.youtube.com/feeds/videos.xml?channel_id={}"
