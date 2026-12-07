@@ -36,6 +36,7 @@ from redbot.core.utils.views import ConfirmView
 from . import stats
 from .views import SettingsView, StatsView
 
+
 log = getLogger("red.maxcogs.autopublisher")
 
 LEARN_MORE = (

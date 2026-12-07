@@ -31,6 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from red_commons.logging import getLogger
 from redbot.core import Config
 
+
 log = getLogger("red.maxcogs.autopublisher.stats")
 
 KEEP_DAYS = 400  # days of per-day history kept
@@ -149,7 +150,7 @@ def render_chart(points: list[tuple[date, int]], width: int = 1000, height: int 
     except TypeError:  # very old Pillow
         font = ImageFont.load_default()
 
-    img = Image.new("RGBA", (w, h), BG + (255,))
+    img = Image.new("RGBA", (w, h), (*BG, 255))
     layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(layer)
 
@@ -160,38 +161,38 @@ def render_chart(points: list[tuple[date, int]], width: int = 1000, height: int 
 
     for i in range(4):
         y = top + ch * i / 3
-        d.line([(left, y), (w - right, y)], fill=GRID + (255,), width=s)
+        d.line([(left, y), (w - right, y)], fill=(*GRID, 255), width=s)
         label = _short(peak * (1 - i / 3))
         tw = d.textlength(label, font=font)
-        d.text((left - 8 * s - tw, y - 8 * s), label, fill=MUTED + (255,), font=font)
+        d.text((left - 8 * s - tw, y - 8 * s), label, fill=(*MUTED, 255), font=font)
 
     n = len(points)
     if not any(values):
         msg = "No data yet"
-        d.text(((w - d.textlength(msg, font=font)) / 2, h / 2 - 10 * s), msg, fill=MUTED + (255,), font=font)
+        d.text(((w - d.textlength(msg, font=font)) / 2, h / 2 - 10 * s), msg, fill=(*MUTED, 255), font=font)
     else:
         xs = [left + (i / (n - 1) * cw if n > 1 else cw / 2) for i in range(n)]
         ys = [top + ch - v / peak * ch for v in values]
-        xy = list(zip(xs, ys))
+        xy = list(zip(xs, ys, strict=False))
         area = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         ImageDraw.Draw(area).polygon(
-            xy + [(xs[-1], top + ch), (xs[0], top + ch)], fill=LINE + (28,)
+            [*xy, (xs[-1], top + ch), (xs[0], top + ch)], fill=(*LINE, 28)
         )
         layer = Image.alpha_composite(layer, area)
         d = ImageDraw.Draw(layer)
         if n > 1:
-            d.line(xy, fill=LINE + (255,), width=int(2.5 * s), joint="curve")
+            d.line(xy, fill=(*LINE, 255), width=int(2.5 * s), joint="curve")
         else:
             x, y = xy[0]
-            d.ellipse([x - 4 * s, y - 4 * s, x + 4 * s, y + 4 * s], fill=LINE + (255,))
+            d.ellipse([x - 4 * s, y - 4 * s, x + 4 * s, y + 4 * s], fill=(*LINE, 255))
 
     def fmt(day: date) -> str:
         return f"{day.strftime('%b')} {day.day}"
 
     if points:
-        d.text((left, h - 24 * s), fmt(points[0][0]), fill=MUTED + (255,), font=font)
+        d.text((left, h - 24 * s), fmt(points[0][0]), fill=(*MUTED, 255), font=font)
         last = fmt(points[-1][0])
-        d.text((w - right - d.textlength(last, font=font), h - 24 * s), last, fill=MUTED + (255,), font=font)
+        d.text((w - right - d.textlength(last, font=font), h - 24 * s), last, fill=(*MUTED, 255), font=font)
 
     img = Image.alpha_composite(img, layer).resize((width, height), Image.Resampling.LANCZOS)
     buf = io.BytesIO()

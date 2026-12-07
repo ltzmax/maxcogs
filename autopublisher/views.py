@@ -25,6 +25,7 @@ SOFTWARE.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 from datetime import datetime
 
@@ -33,6 +34,7 @@ from red_commons.logging import getLogger
 from redbot.core import commands
 
 from . import stats as st
+
 
 log = getLogger("red.maxcogs.autopublisher.views")
 
@@ -71,10 +73,8 @@ class _OwnedView(discord.ui.LayoutView):
             if hasattr(item, "disabled"):
                 item.disabled = True
         if self.message:
-            try:
+            with contextlib.suppress(discord.HTTPException):
                 await self.message.edit(view=self)
-            except discord.HTTPException:
-                pass
 
 
 class SettingsView(_OwnedView):
