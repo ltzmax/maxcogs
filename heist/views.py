@@ -25,7 +25,7 @@ SOFTWARE.
 import asyncio
 import contextlib
 import datetime
-from typing import Any, Optional
+from typing import Any
 
 import discord
 from red_commons.logging import getLogger
@@ -81,8 +81,8 @@ class _PageNavBtn(discord.ui.Button):
         direction: str,
         parent_view: Any,
         disabled: bool = False,
-        label: Optional[str] = None,
-        emoji: Optional[str] = None,
+        label: str | None = None,
+        emoji: str | None = None,
     ) -> None:
         default_label = "◀" if direction == "prev" else "▶"
         super().__init__(
