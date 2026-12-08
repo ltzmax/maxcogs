@@ -1,0 +1,26 @@
+{
+    "author": [
+        "max"
+    ],
+    "name": "Pets",
+    "install_msg": "Thanks for installing.\n# Get started by reading: <https://github.com/ltzmax/maxcogs/blob/master/docs/Pets.md>",
+    "description": "Adopt a pet and care for it. Feed it, walk it, dress it up, teach it tricks and earn badges while it levels up with you. Claim a daily reward, take it to the vet when it's sick, and see the best pets in your server.",
+    "short": "Adopt a pet and care for it. Feed it, walk it, dress it up, teach it tricks and earn badges while it levels up with you.",
+    "hidden": false,
+    "min_bot_version": "3.5.24",
+    "tags": [
+        "pets",
+        "pet",
+        "economy",
+        "fun",
+        "care"
+    ],
+    "requirements": [],
+    "min_python_version": [
+        3,
+        10,
+        0
+    ],
+    "end_user_data_statement": "This cog stores your Discord user ID per server together with your pet's data (name, species, stats and a short list of past pets). You can request deletion of this data at any time.",
+    "type": "COG"
+}

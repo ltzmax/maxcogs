@@ -55,6 +55,8 @@ To install any cog you want:
     - NBA information cog.
 - NekosBest
     - Sends random images from nekos.best + RolePlay Commands.
+- Pets
+    - Adopt a pet and care for it. Feed it, walk it, dress it up, teach it tricks and earn badges while it levels up with you.
 - PlagueGame
     - A plague game.
 - Pokemon

@@ -28,7 +28,8 @@ body:
         - lockdown
         - messageguard
         - nekosbest
-        - nospoiler
+        - nospoile
+        - pets
         - plaguegame
         - pokemon
         - redupdate
