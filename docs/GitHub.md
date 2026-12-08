@@ -1,6 +1,27 @@
 # GitHub
 
-GitHub RSS Commit Feeds<br/><br/>Customizable system for GitHub commit updates similar to the webhook.
+Git RSS Commit Feeds<br/><br/>Customizable system for commit updates from GitHub, Codeberg, Git.gay, GitLab and<br/>other Forgejo, Gitea or GitLab sites, similar to the webhook.
+
+### [p]ghhost list
+
+List all allowed sites.<br/>
+
+ - Usage: `[p]ghhost list`
+
+### [p]ghhost add
+
+Allow feeds from another site.<br/>
+
+Use `forgejo` for Forgejo and Gitea sites, `gitlab` for GitLab sites.<br/>
+Give the host only, like `git.example.com`.<br/>
+
+ - Usage: `[p]ghhost add <host> <kind>`
+
+### [p]ghhost remove
+
+Remove an extra site. Feeds using it stop updating until it is added again.<br/>
+
+ - Usage: `[p]ghhost remove <host>`
 
 ## [p]githubset
 
@@ -11,110 +32,17 @@ GitHub Settings<br/>
  - Aliases: `ghset`
  - Checks: `guild_only`
 
-### [p]githubset timestamp
+### [p]githubset force
 
-Set whether GitHub RSS feed embeds should include a timestamp.<br/>
+Force a specific feed to post the last commit.<br/>
 
- - Usage: `[p]githubset timestamp <true_or_false>`
+ - Usage: `[p]githubset force <user> <name>`
 
-Extended Arg Info
+### [p]githubset forceall
 
-> ### true_or_false: bool
-> ```
-> Can be 1, 0, true, false, t, f
-> ```
+Force a run of the feed fetching coroutine.<br/>
 
-### [p]githubset role
-
-Set the GitHub role requirement.<br/>
-
-Note: Only those who are a mod or has permissions `manage_channels` can add / remove.<br/>
-This is for you to lock to a speficially role to those with the permission to add / remove.<br/>
-Only those who have the role can add / remove feeds, if they dont have the role, they will not be able to use this command.<br/>
-
- - Usage: `[p]githubset role [role=None]`
-
-Extended Arg Info
-
-> ### role: discord.role.Role = None
->
->
->     1. Lookup by ID.
->     2. Lookup by mention.
->     3. Lookup by name
->
->
-
-### [p]githubset limit
-
-Set the GitHub RSS feed limit per user.<br/>
-
- - Usage: `[p]githubset limit [num=5]`
-
-Extended Arg Info
-
-> ### num: int = 5
-> ```
-> A number without decimal places.
-> ```
-
-### [p]githubset short
-
-Set whether the GitHub message content should just include the title.<br/>
-
- - Usage: `[p]githubset short <short>`
-
-Extended Arg Info
-
-> ### short: bool
-> ```
-> Can be 1, 0, true, false, t, f
-> ```
-
-### [p]githubset channel
-
-Set the default GitHub RSS feed channel.<br/>
-
- - Usage: `[p]githubset channel <channel>`
-
-Extended Arg Info
-
-> ### channel: discord.channel.TextChannel
->
->
->     1. Lookup by ID.
->     2. Lookup by mention.
->     3. Lookup by channel URL.
->     4. Lookup by name
->
->
-
-### [p]githubset listall
-
-List all GitHub RSS feeds in the server.<br/>
-
- - Usage: `[p]githubset listall`
-
-### [p]githubset rename
-
-Rename a user's GitHub RSS feed.<br/>
-
- - Usage: `[p]githubset rename <user> <old_name> <new_name>`
-
-Extended Arg Info
-
-> ### user: discord.member.Member
->
->
->     1. Lookup by ID.
->     2. Lookup by mention.
->     3. Lookup by username#discriminator (deprecated).
->     4. Lookup by username#0 (deprecated, only gets users that migrated from their discriminator).
->     5. Lookup by user name.
->     6. Lookup by global name.
->     7. Lookup by guild nickname.
->
->
+ - Usage: `[p]githubset forceall`
 
 ### [p]githubset notify
 
@@ -122,37 +50,51 @@ Set whether to send repo addition/removal notices to the channel.<br/>
 
  - Usage: `[p]githubset notify <true_or_false>`
 
-Extended Arg Info
+### [p]githubset role
 
-> ### true_or_false: bool
-> ```
-> Can be 1, 0, true, false, t, f
-> ```
+Set the feed role requirement.<br/>
+
+Note: Only those who are a mod or has permissions `manage_channels` can add / remove.<br/>
+This is for you to lock to a speficially role to those with the permission to add / remove.<br/>
+Only those who have the role can add / remove feeds, if they dont have the role, they will not be able to use this command.<br/>
+
+ - Usage: `[p]githubset role [role=None]`
+
+### [p]githubset short
+
+Set whether the feed message content should just include the title.<br/>
+
+ - Usage: `[p]githubset short <short>`
 
 ### [p]githubset view
 
-View the server settings for GitHub.<br/>
+View the server settings.<br/>
 
  - Usage: `[p]githubset view`
 
-### [p]githubset color
+### [p]githubset channel
 
-Set the GitHub RSS feed embed color for the server (enter "None" to reset).<br/>
+Set the default RSS feed channel.<br/>
 
- - Usage: `[p]githubset color <hex_color>`
+ - Usage: `[p]githubset channel <channel>`
 
-Extended Arg Info
+### [p]githubset limit
 
-> ### hex_color: Union[discord.colour.Colour, github.converters.ExplicitNone]
-> Converts to a :class:`~discord.Colour`.
->
->
+Set the RSS feed limit per user.<br/>
 
-### [p]githubset forceall
+ - Usage: `[p]githubset limit [num=5]`
 
-Force a run of the GitHub feed fetching coroutine.<br/>
+### [p]githubset timestamp
 
- - Usage: `[p]githubset forceall`
+Set whether RSS feed embeds should include a timestamp.<br/>
+
+ - Usage: `[p]githubset timestamp <true_or_false>`
+
+### [p]githubset rename
+
+Rename a user's RSS feed.<br/>
+
+ - Usage: `[p]githubset rename <user> <old_name> <new_name>`
 
 ### [p]githubset channeloverride
 
@@ -160,91 +102,47 @@ Set a channel override for a feed (leave empty to reset).<br/>
 
  - Usage: `[p]githubset channeloverride <user> <feed_name> [channel=None]`
 
-Extended Arg Info
+### [p]githubset listall
 
-> ### user: discord.member.Member
->
->
->     1. Lookup by ID.
->     2. Lookup by mention.
->     3. Lookup by username#discriminator (deprecated).
->     4. Lookup by username#0 (deprecated, only gets users that migrated from their discriminator).
->     5. Lookup by user name.
->     6. Lookup by global name.
->     7. Lookup by guild nickname.
->
->
-> ### feed_name: str
-> ```
-> The name of your feed.
-> ```
-> ### channel: discord.channel.TextChannel = None
->
->
->     1. Lookup by ID.
->     2. Lookup by mention.
->     3. Lookup by channel URL.
->     4. Lookup by name
->
->
+List all RSS feeds in the server.<br/>
 
-### [p]githubset force
+ - Usage: `[p]githubset listall`
 
-Force a specific GitHub feed to post the last commit.<br/>
+### [p]githubset color
 
- - Usage: `[p]githubset force <user> <name>`
+Set the RSS feed embed color for the server (enter "None" to reset).<br/>
 
-Extended Arg Info
-
-> ### user: discord.member.Member
->
->
->     1. Lookup by ID.
->     2. Lookup by mention.
->     3. Lookup by username#discriminator (deprecated).
->     4. Lookup by username#0 (deprecated, only gets users that migrated from their discriminator).
->     5. Lookup by user name.
->     6. Lookup by global name.
->     7. Lookup by guild nickname.
->
->
+ - Usage: `[p]githubset color <hex_color>`
 
 ## [p]github
 
-GitHub RSS Commit Feeds<br/>
+Git RSS Commit Feeds<br/>
 
  - Usage: `[p]github`
  - Restricted to: `MOD`
  - Aliases: `gh`
  - Checks: `guild_only`
 
-### [p]github get
+### [p]github remove
 
-Test out fetching a GitHub repository url.<br/>
+Remove an RSS feed from the server.<br/>
 
- - Usage: `[p]github get <entries> <url> [branch=None]`
- - Aliases: `fetch and test`
+ - Usage: `[p]github remove <name>`
+ - Aliases: `delete`
 
-Extended Arg Info
+### [p]github list
 
-> ### entries: Optional[int]
-> ```
-> A number without decimal places.
-> ```
+List your RSS feeds in the server.<br/>
+
+ - Usage: `[p]github list`
 
 ### [p]github add
 
-Add a GitHub RSS feed to the server.<br/>
+Add an RSS feed to the server.<br/>
 
 For the accepted link formats, see `[p]github whatlinks`.<br/>
 
  - Usage: `[p]github add <name> <url> [branch=None]`
-
-### [p]github list
-
-List your GitHub RSS feeds in the server.<br/>
-
- - Usage: `[p]github list`
 
 ### [p]github whatlinks
 
@@ -252,9 +150,9 @@ What links can you submit to `[p]github add`?<br/>
 
  - Usage: `[p]github whatlinks`
 
-### [p]github remove
+### [p]github get
 
-Remove a GitHub RSS feed from the server.<br/>
+Test out fetching a repository url.<br/>
 
- - Usage: `[p]github remove <name>`
- - Aliases: `delete`
+ - Usage: `[p]github get <entries> <url> [branch=None]`
+ - Aliases: `fetch and test`
