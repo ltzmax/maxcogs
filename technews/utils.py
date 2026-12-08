@@ -24,25 +24,14 @@ SOFTWARE.
 
 import discord
 
-
 ChannelOrThread = discord.TextChannel | discord.Thread
 
 
-def _can_post(me: discord.Member, channel: ChannelOrThread) -> bool:
-    """
-    Check whether the bot can send messages and embed links in the given
-    channel or thread.
-
-    Threads inherit permissions from their parent channel, but also have their
-    own archived/locked state that prevents posting regardless of permissions.
-    """
+def can_post(me: discord.Member, channel: ChannelOrThread) -> bool:
     if isinstance(channel, discord.Thread):
-        if channel.archived:
+        if channel.archived or channel.parent is None:
             return False
-        parent = channel.parent
-        if parent is None:
-            return False
-        perms = parent.permissions_for(me)
-    else:
-        perms = channel.permissions_for(me)
-    return perms.send_messages and perms.embed_links
+        perms = channel.parent.permissions_for(me)
+        return perms.view_channel and perms.send_messages_in_threads
+    perms = channel.permissions_for(me)
+    return perms.view_channel and perms.send_messages

@@ -22,37 +22,35 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-from datetime import datetime, timezone
-
 import discord
+
+from .feed import Article
 
 
 class NewsLayout(discord.ui.LayoutView):
-    def __init__(
-        self, title: str, description: str, image_url: str | None, article_url: str
-    ) -> None:
+    def __init__(self, article: Article, image: str | None = None) -> None:
         super().__init__(timeout=None)
-
-        main_container = discord.ui.Container(accent_color=discord.Color.from_rgb(0, 120, 215))
-        main_container.add_item(discord.ui.TextDisplay(f"**{title}**"))
-        main_container.add_item(discord.ui.TextDisplay(description))
-        action_row = discord.ui.ActionRow()
-        action_row.add_item(
-            discord.ui.Button(
-                style=discord.ButtonStyle.link,
-                label="Read Full Article",
-                url=article_url,
-                emoji="🔗",
+        title = discord.utils.escape_markdown(discord.utils.escape_mentions(article.title))
+        container = discord.ui.Container(accent_color=discord.Color.from_rgb(0, 120, 215))
+        container.add_item(discord.ui.TextDisplay(f"**{title}**"))
+        if article.summary:
+            summary = discord.utils.escape_markdown(discord.utils.escape_mentions(article.summary))
+            container.add_item(discord.ui.TextDisplay(summary))
+        if image:
+            gallery = discord.ui.MediaGallery()
+            gallery.add_item(media=image, description="Article preview image")
+            container.add_item(gallery)
+        container.add_item(
+            discord.ui.ActionRow(
+                discord.ui.Button(
+                    style=discord.ButtonStyle.link,
+                    label="Read Full Article",
+                    url=article.link,
+                    emoji="🔗",
+                )
             )
         )
-        main_container.add_item(action_row)
-        if image_url:
-            gallery = discord.ui.MediaGallery()
-            gallery.add_item(media=image_url, description="Article preview image")
-            main_container.add_item(gallery)
-
-        main_container.add_item(discord.ui.Separator())
-        now = datetime.now(timezone.utc)
-        timestamp_markdown = f"<t:{int(now.timestamp())}:f>"
-        main_container.add_item(discord.ui.TextDisplay(f"*From Wccftech • {timestamp_markdown}*"))
-        self.add_item(main_container)
+        container.add_item(discord.ui.Separator())
+        stamp = f" • <t:{int(article.published)}:R>" if article.published else ""
+        container.add_item(discord.ui.TextDisplay(f"-# From Wccftech{stamp}"))
+        self.add_item(container)

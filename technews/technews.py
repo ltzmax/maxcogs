@@ -23,268 +23,228 @@ SOFTWARE.
 """
 
 import asyncio
-from datetime import datetime
-from typing import Final
+import time
+from typing import Any, Final
 
 import discord
-import feedparser
-from bs4 import BeautifulSoup
 from discord.ext import tasks
 from red_commons.logging import getLogger
 from redbot.core import Config, commands
 from redbot.core.bot import Red
 
-from .utils import ChannelOrThread, _can_post
+from .feed import Article, FeedClient
+from .utils import ChannelOrThread, can_post
 from .views import NewsLayout
 
-
 log = getLogger("red.maxcogs.technews")
+
+FEED_URL: Final[str] = "https://wccftech.com/feed/"
+CHECK_MINUTES: Final[int] = 5
+MAX_POSTS: Final[int] = 5
+MAX_AGE: Final[int] = 12 * 3600
+SLACK: Final[int] = 30 * 60
+MAX_SEEN: Final[int] = 400
+POST_DELAY: Final[float] = 1.5
 
 
 class TechNews(commands.Cog):
     """Auto posts new articles from Wccftech to a specified channel in your server."""
 
-    __version__: Final[str] = "1.2.0"
+    __version__: Final[str] = "2.0.0"
     __author__: Final[str] = "MAX"
     __docs__: Final[str] = "https://github.com/ltzmax/maxcogs/blob/master/docs/TechNews.md"
 
-    def __init__(self, bot: Red):
+    def __init__(self, bot: Red) -> None:
         self.bot = bot
         self.config = Config.get_conf(self, identifier=5823741293, force_registration=True)
-        default_guild = {
-            "channel_id": None,
-            "last_article_link": None,
-        }
-        self.config.register_guild(**default_guild)
-        self.feed_url = "https://wccftech.com/feed/"
+        self.config.register_guild(
+            channel_id=None,
+            seen=[],
+            last_published=None,
+            last_article_link=None,
+        )
+        self.feed = FeedClient(FEED_URL)
+
+    async def cog_load(self) -> None:
         self.check_feed.start()
 
+    async def cog_unload(self) -> None:
+        self.check_feed.cancel()
+        await self.feed.close()
+
     def format_help_for_context(self, ctx: commands.Context) -> str:
-        """Thanks Sinbad!"""
         base = super().format_help_for_context(ctx)
         return f"{base}\n\nAuthor: {self.__author__}\nCog Version: {self.__version__}\nDocs: {self.__docs__}"
 
     async def red_delete_data_for_user(self, *, requester: str, user_id: int) -> None:
-        """Nothing to delete."""
         return
 
-    async def cog_unload(self):
-        self.check_feed.cancel()
-
-    def _resolve_channel(self, guild: discord.Guild, channel_id: int) -> ChannelOrThread | None:
-        """
-        Resolve a stored channel_id to either a TextChannel or a Thread.
-        guild.get_channel_or_thread() handles both cases in one call.
-        """
-        return guild.get_channel_or_thread(channel_id)
-
-    async def _fetch_feed(self):
-        """Fetch and parse the RSS feed in a thread so the event loop isn't blocked."""
-        loop = asyncio.get_event_loop()
-        feed = await loop.run_in_executor(None, feedparser.parse, self.feed_url)
-        if feed.bozo and not feed.entries:
-            log.warning(
-                f"Feed returned bozo error (no entries): {getattr(feed, 'bozo_exception', 'unknown')}"
-            )
-            return None
-        if feed.bozo:
-            log.debug(
-                f"Feed has bozo flag but entries present, continuing: {getattr(feed, 'bozo_exception', 'unknown')}"
-            )
-        return feed
-
-    @tasks.loop(minutes=1)
-    async def check_feed(self):
+    @tasks.loop(minutes=CHECK_MINUTES)
+    async def check_feed(self) -> None:
         try:
-            feed = await self._fetch_feed()
-            if not feed or not feed.entries:
+            articles = await self.feed.fetch()
+            if not articles:
                 return
-
-            entries = sorted(
-                feed.entries,
-                key=lambda e: e.get("published_parsed") or datetime.min.timetuple(),
-                reverse=True,
-            )
-
-            all_guild_configs = await self.config.all_guilds()
+            guilds = await self.config.all_guilds()
             await asyncio.gather(
-                *[
-                    self._process_guild(guild_id, guild_data, entries)
-                    for guild_id, guild_data in all_guild_configs.items()
-                ]
-            )
-
-        except Exception as e:
-            log.error(f"Unexpected error in check_feed: {e}", exc_info=True)
-
-    async def _process_guild(self, guild_id: int, guild_data: dict, entries: list):
-        """Handle feed processing for a single guild."""
-        channel_id = guild_data.get("channel_id")
-        if not channel_id:
-            return
-
-        guild = self.bot.get_guild(guild_id)
-        if not guild:
-            return
-
-        channel = self._resolve_channel(guild, channel_id)
-        if not channel:
-            log.warning(f"Channel/thread {channel_id} not found in {guild.name}")
-            return
-
-        if not _can_post(guild.me, channel):
-            kind = "thread" if isinstance(channel, discord.Thread) else "channel"
-            log.warning(
-                f"Cannot post to {kind} {getattr(channel, 'name', channel_id)} in {guild.name} "
-                f"— missing permissions or thread is archived/locked."
-            )
-            return
-
-        last_link = guild_data.get("last_article_link")
-
-        # First-time setup: post the most recent article and record it
-        if last_link is None:
-            newest_entry = entries[0]
-            newest_link = newest_entry.get("link")
-            if newest_link:
-                await self.post_article(channel, newest_entry)
-                await self.config.guild(guild).last_article_link.set(newest_link)
-                log.info(
-                    f"First-time post in {guild.name}: {newest_entry.get('title', 'no title')}"
+                *(
+                    self._serve(guild_id, data, articles)
+                    for guild_id, data in guilds.items()
+                    if data.get("channel_id")
                 )
-            return
-
-        new_articles = []
-        for entry in entries:
-            link = entry.get("link")
-            if not link:
-                continue
-            if link == last_link:
-                break
-            new_articles.append(entry)
-
-        if not new_articles:
-            return
-
-        for entry in reversed(new_articles):
-            await self.post_article(channel, entry)
-            await self.config.guild(guild).last_article_link.set(entry.link)
-            await asyncio.sleep(1.5)
-
-    async def post_article(self, channel: ChannelOrThread, entry):
-        title = entry.get("title", "No title")
-        description = entry.get("summary", "No description available.")
-
-        if description:
-            soup = BeautifulSoup(description, "html.parser")
-            description = soup.get_text(separator=" ").strip()
-            description = (description[:700] + "...") if len(description) > 700 else description
-
-        link = entry.get("link", "")
-
-        image_url = None
-        if "media_content" in entry:
-            for media in entry.media_content:
-                if media.get("medium") == "image" and "url" in media:
-                    image_url = media["url"]
-                    break
-
-        if not image_url and "content" in entry and entry.content:
-            try:
-                soup = BeautifulSoup(entry.content[0].value, "html.parser")
-                img = soup.find("img")
-                if img and img.get("src"):
-                    image_url = img["src"]
-            except Exception as e:
-                log.error(f"Failed to parse article content for image: {e}", exc_info=True)
-
-        view = NewsLayout(
-            title=title, description=description, image_url=image_url, article_url=link
-        )
-        try:
-            await channel.send(view=view)
-        except discord.HTTPException as e:
-            log.error(f"Failed sending technews article: {e}", exc_info=True)
+            )
+        except Exception:
+            log.exception("Unexpected error in check_feed")
 
     @check_feed.before_loop
-    async def before_check(self):
+    async def before_check_feed(self) -> None:
         await self.bot.wait_until_ready()
+
+    async def _serve(self, guild_id: int, data: dict[str, Any], articles: list[Article]) -> None:
+        try:
+            await self._serve_guild(guild_id, data, articles)
+        except Exception:
+            log.exception("Failed to process tech news for guild %s", guild_id)
+
+    async def _serve_guild(
+        self, guild_id: int, data: dict[str, Any], articles: list[Article]
+    ) -> None:
+        guild = self.bot.get_guild(guild_id)
+        if guild is None:
+            return
+        channel = guild.get_channel_or_thread(data["channel_id"])
+        if channel is None:
+            log.warning("Channel or thread %s not found in %s", data["channel_id"], guild.name)
+            return
+        if not can_post(guild.me, channel):
+            log.warning(
+                "Cannot post in %s (%s): missing permissions or archived", channel, guild.id
+            )
+            return
+        if data["last_published"] is None:
+            return await self._prime(guild, channel, data, articles)
+
+        seen = list(data["seen"])
+        known = set(seen)
+        last = data["last_published"]
+        now = time.time()
+        fresh = [
+            a
+            for a in articles
+            if known.isdisjoint(a.keys)
+            and (
+                a.published is None
+                or (a.published >= last - SLACK and a.published >= now - MAX_AGE)
+            )
+        ]
+        fresh.sort(key=lambda a: a.published or now)
+        for article in fresh[:-MAX_POSTS]:
+            seen.extend(article.keys)
+        for article in fresh[-MAX_POSTS:]:
+            if not await self._send(channel, article):
+                break
+            seen.extend(article.keys)
+            last = max(last, article.published or last)
+            await self._remember(guild, seen, last)
+            await asyncio.sleep(POST_DELAY)
+        else:
+            await self._remember(guild, seen, last)
+
+    async def _prime(
+        self,
+        guild: discord.Guild,
+        channel: ChannelOrThread,
+        data: dict[str, Any],
+        articles: list[Article],
+    ) -> None:
+        if data["last_article_link"] is None and not await self._send(channel, articles[0]):
+            return
+        seen = [key for article in articles for key in article.keys]
+        last = max((a.published for a in articles if a.published), default=time.time())
+        await self._remember(guild, seen, last)
+        await self.config.guild(guild).last_article_link.clear()
+        log.info("Primed tech news in %s with %s articles", guild.name, len(articles))
+
+    async def _remember(self, guild: discord.Guild, seen: list[str], last: float) -> None:
+        group = self.config.guild(guild)
+        await group.seen.set(seen[-MAX_SEEN:])
+        await group.last_published.set(last)
+
+    async def _send(self, channel: ChannelOrThread, article: Article) -> bool:
+        for image in (article.image, None) if article.image else (None,):
+            try:
+                await channel.send(
+                    view=NewsLayout(article, image),
+                    allowed_mentions=discord.AllowedMentions.none(),
+                )
+                return True
+            except discord.HTTPException as e:
+                if e.status == 400 and image:
+                    continue
+                log.warning("Failed to send %s to %s: %s", article.link, channel.id, e)
+                return e.status == 400
+        return True
 
     @commands.guild_only()
     @commands.group(name="technews")
     @commands.admin_or_permissions(manage_guild=True)
-    async def technews(self, ctx):
+    async def technews(self, ctx: commands.Context) -> None:
         """Manage Wccftech news auto-posting."""
 
     @technews.command(name="channel")
-    async def set_channel(
-        self,
-        ctx: commands.Context,
-        channel: discord.TextChannel | discord.Thread = None,
-    ):
+    async def technews_channel(
+        self, ctx: commands.Context, channel: discord.TextChannel | discord.Thread | None = None
+    ) -> None:
         """Set or clear the channel or thread for tech news in this server.
 
         Supports both regular text channels and active threads.
 
-        Note: changing the channel does not reset the last posted article.
-        The bot will only post articles newer than the last one it posted.
+        Note: changing the channel keeps track of what was already posted.
+        Only articles newer than that are posted.
 
         **Examples:**
         - `[p]technews channel #news` - post to a text channel.
         - `[p]technews channel #some-thread` - post to a thread.
         - `[p]technews channel` - disable auto-posting.
         """
-        guild = ctx.guild
+        group = self.config.guild(ctx.guild)
         if channel is None:
-            await self.config.guild(guild).channel_id.clear()
-            await self.config.guild(guild).last_article_link.clear()
+            await group.clear()
             return await ctx.send("Tech news auto-posting has been **disabled** in this server.")
-
-        if not _can_post(guild.me, channel):
+        if not can_post(ctx.guild.me, channel):
             if isinstance(channel, discord.Thread) and channel.archived:
-                return await ctx.send(
-                    f"{channel.mention} is archived. Please choose an active thread."
-                )
-            return await ctx.send(
-                f"I don't have permission to send messages or embed links in {channel.mention}."
-            )
-
-        await self.config.guild(guild).channel_id.set(channel.id)
+                return await ctx.send(f"{channel.mention} is archived. Choose an active thread.")
+            return await ctx.send(f"I can't send messages in {channel.mention}.")
+        await group.channel_id.set(channel.id)
         kind = "thread" if isinstance(channel, discord.Thread) else "channel"
         await ctx.send(f"Tech news will now be posted in {channel.mention} ({kind}).")
+        if self.feed.articles:
+            await self._serve(ctx.guild.id, await group.all(), self.feed.articles)
 
     @technews.command(name="status")
-    async def status(self, ctx):
+    async def technews_status(self, ctx: commands.Context) -> None:
         """Check the current tech news posting status for this server."""
-        guild = ctx.guild
-        channel_id = await self.config.guild(guild).channel_id()
-        last_link = await self.config.guild(guild).last_article_link()
-
-        channel = self._resolve_channel(guild, channel_id) if channel_id else None
-        if channel:
-            kind = " (thread)" if isinstance(channel, discord.Thread) else ""
-            channel_display = f"{channel.mention}{kind}"
-        else:
-            channel_display = "Not set"
-
+        data = await self.config.guild(ctx.guild).all()
+        channel = (
+            ctx.guild.get_channel_or_thread(data["channel_id"]) if data["channel_id"] else None
+        )
+        last = data["last_published"]
+        checked = self.feed.checked
         await ctx.send(
-            f"**Posting channel:** {channel_display}\n"
-            f"**Last posted article link:** {last_link or 'None'}"
+            f"**Posting channel:** {channel.mention if channel else 'Not set'}\n"
+            f"**Last article published:** {f'<t:{int(last)}:R>' if last else 'None yet'}\n"
+            f"**Articles tracked:** {len(data['seen'])}\n"
+            f"**Feed:** {self.feed.error or 'OK'}"
+            f"{f' (checked <t:{int(checked)}:R>)' if checked else ''}"
         )
 
-    # This command is hidden and for debugging purposes only,
-    # as it allows reposting the latest article regardless of whether it's new or not.
     @technews.command(name="forcepost", hidden=True)
     @commands.cooldown(1, 120, commands.BucketType.guild)
-    async def forcepost_latest(self, ctx):
-        """Force post the latest article for debugging purposes."""
-        channel = ctx.channel
-        if not _can_post(ctx.guild.me, channel):
-            return await ctx.send("I don't have permission to post in this channel or thread.")
-
-        loop = asyncio.get_event_loop()
-        feed = await loop.run_in_executor(None, feedparser.parse, self.feed_url)
-        if not feed.entries:
-            return await ctx.send("No entries in feed.")
-        await self.post_article(channel, feed.entries[0])
-        await ctx.send("Posted the current latest article above for debugging.")
+    async def technews_forcepost(self, ctx: commands.Context) -> None:
+        """Post the latest article here for debugging. This does not affect tracking."""
+        if not can_post(ctx.guild.me, ctx.channel):
+            return await ctx.send("I can't post in this channel or thread.")
+        articles = await self.feed.fetch()
+        if not articles:
+            return await ctx.send(f"No articles available. Feed: {self.feed.error or 'empty'}")
+        await self._send(ctx.channel, articles[0])
