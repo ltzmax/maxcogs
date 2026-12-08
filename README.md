@@ -39,8 +39,6 @@ To install any cog you want:
     - Easter hunt cog that provides a fun Easter-themed game where users can hunt for eggs, work for egg shards, give eggs to others or steal, and earn achievements.
 - Enforce
     - Requires users to accept ToS and privacy policy before using any bot commands.
-- GitHub
-    - GitHub RSS Commit Feeds
 - Heist
     - A game where players commit heists to steal valuable items or currency, using tools to boost success and shields to reduce losses, with a risk of getting caught by police!
 - History
