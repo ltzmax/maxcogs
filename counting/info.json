@@ -3,24 +3,25 @@
         "max"
     ],
     "name": "Counting",
-    "install_msg": "Thanks for installing.\nCheck `[p]countingset` to get started. Set channel to begin counting!\n<https://github.com/ltzmax/maxcogs/tree/master/counting/README.md> for documentation.\nIf you enjoy my work, you can donate at [buymeacoffee](<https://buymeacoffee.com/ltzmax>)",
+    "install_msg": "Thanks for installing.",
     "description": "Count from 1 to infinity! with some customizable settings.",
     "short": "Count from 1 to infinity! with some customizable settings.",
     "hidden": false,
     "min_bot_version": "3.5.24",
     "tags": [
         "counting",
-        "count"
+        "count",
+        "game"
     ],
     "permissions": [
         "manage_messages"
     ],
-    "requirements": ["tabulate", "emoji>=2.0.0"],
+    "requirements": ["emoji>=2.0.0"],
     "min_python_version": [
         3,
         10,
         0
     ],
-    "end_user_data_statement": "This cog does not store any End User Data.",
+    "end_user_data_statement": "This cog stores your Discord user ID, the number of times you have counted and the time you last counted. You can delete it with the resetme command or a data deletion request.",
     "type": "COG"
 }

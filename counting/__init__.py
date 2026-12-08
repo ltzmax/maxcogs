@@ -2,10 +2,12 @@ from redbot.core.bot import Red
 
 from .counting import Counting
 
-
-__red_end_user_data_statement__ = "This cog does not persistently store data about users."
+__red_end_user_data_statement__ = (
+    "This cog stores your Discord user ID, the number of times you have counted and "
+    "the time you last counted. You can delete this data with the resetme command or "
+    "a data deletion request."
+)
 
 
 async def setup(bot: Red) -> None:
-    cog = Counting(bot)
-    await bot.add_cog(cog)
+    await bot.add_cog(Counting(bot))

@@ -26,108 +26,114 @@ from datetime import datetime
 
 import discord
 from redbot.core import commands
-from redbot.core.utils import chat_formatting as cf
-from redbot.core.utils.chat_formatting import box
+from redbot.core.utils.chat_formatting import escape, humanize_number
 from redbot.core.utils.views import ConfirmView, SimpleMenu
-from tabulate import tabulate
+
+from ..utils import shorten
+
+PER_PAGE = 15
+MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
 
 class UserCommands(commands.Cog):
-    @commands.hybrid_group()
+    @commands.hybrid_group(name="counting")
     @commands.guild_only()
     async def counting(self, ctx: commands.Context) -> None:
         """Commands for the counting game."""
 
     @counting.command(name="stats")
     @commands.cooldown(1, 10, commands.BucketType.user)
-    async def stats(self, ctx: commands.Context, user: discord.Member | None = None) -> None:
+    async def counting_stats(
+        self, ctx: commands.Context, user: discord.Member | None = None
+    ) -> None:
         """Show counting stats for a user."""
         user = user or ctx.author
         if user.bot:
             return await ctx.send("Bots cannot count.")
-        settings = await self.settings.get_user_settings(user)
-        if not settings["count"]:
+        data = await self.settings.user(user.id)
+        if not data["count"]:
             return await ctx.send(f"{user.display_name} has not counted yet.")
-        last_count = (
-            datetime.fromisoformat(settings["last_count_timestamp"])
-            if settings["last_count_timestamp"]
-            else None
-        )
-        time_str = discord.utils.format_dt(last_count, "R") if last_count else "Never"
-        table = tabulate(
-            [
-                ["User", user.display_name],
-                ["Total Counts", cf.humanize_number(settings["count"])],
-            ],
-            headers=["Stat", "Value"],
-            tablefmt="simple",
-            stralign="left",
-        )
-        await ctx.send(f"Last counted: {time_str}\n{box(table, lang='prolog')}")
+        ranking = self.settings.ranking(ctx.guild)
+        rank = next((i for i, (member, _) in enumerate(ranking, 1) if member.id == user.id), None)
+        last = data["last_count_timestamp"]
+        lines = [
+            f"**{escape(user.display_name, formatting=True)}**",
+            f"Total counts: **{humanize_number(data['count'])}**",
+        ]
+        if rank:
+            lines.append(f"Server rank: **#{rank}**")
+        if last:
+            lines.append(
+                f"Last counted: {discord.utils.format_dt(datetime.fromisoformat(last), 'R')}"
+            )
+        await ctx.send("\n".join(lines))
 
     @counting.command(name="leaderboard", aliases=["lb"])
     @commands.cooldown(1, 10, commands.BucketType.guild)
     @commands.bot_has_permissions(embed_links=True)
-    async def leaderboard(self, ctx: commands.Context) -> None:
-        """Show the counting leaderboard for the server.
-
-        Displays the top 15 users with the highest counts.
-        Please note that the leaderboard only includes users who have counted at least once.
-        """
-        user_cache: dict = self.settings._user_cache
-        entries = []
-        for user_id, data in user_cache.items():
-            if not data or data.get("count", 0) <= 0:
-                continue
-            member = ctx.guild.get_member(user_id)
-            if member is None or member.bot:
-                continue
-            entries.append((member, data["count"]))
-        if not entries:
+    async def counting_leaderboard(self, ctx: commands.Context) -> None:
+        """Show the counting leaderboard for this server."""
+        ranking = self.settings.ranking(ctx.guild)
+        if not ranking:
             return await ctx.send("No one has counted yet in this server.")
-        entries.sort(key=lambda x: x[1], reverse=True)
-        invoker_pos = next(
-            (i + 1 for i, (m, _) in enumerate(entries) if m.id == ctx.author.id), None
+        pages = -(-len(ranking) // PER_PAGE)
+        footer = f"Counters: {len(ranking)}"
+        own = next(
+            (i for i, (member, _) in enumerate(ranking, 1) if member.id == ctx.author.id), 0
         )
-        footer_base = f"Total counters: {len(entries)}"
-        if invoker_pos and invoker_pos > 15:
-            invoker_count = next(c for m, c in entries if m.id == ctx.author.id)
-            footer_base += (
-                f" · Your rank: #{invoker_pos} ({cf.humanize_number(invoker_count)} counts)"
-            )
-        per_page = 15
-        total_pages = max(1, -(-len(entries) // per_page))
-        pages = []
-        for page_num, i in enumerate(range(0, len(entries), per_page), start=1):
-            chunk = entries[i : i + per_page]
-            table_data = [
-                [i + rank, member.display_name, cf.humanize_number(count)]
-                for rank, (member, count) in enumerate(chunk, start=1)
+        if own > PER_PAGE:
+            footer += f" · Your rank: #{own}"
+        colour = await ctx.embed_color()
+        embeds = []
+        for page in range(pages):
+            start = page * PER_PAGE
+            lines = [
+                f"{MEDALS.get(rank, f'`{rank:>2}.`')} "
+                f"**{escape(shorten(member.display_name, 24), formatting=True)}** "
+                f"· {humanize_number(count)}"
+                for rank, (member, count) in enumerate(
+                    ranking[start : start + PER_PAGE], start + 1
+                )
             ]
-            table = tabulate(
-                table_data,
-                headers=["#", "User", "Count"],
-                tablefmt="simple",
-                stralign="left",
-                numalign="left",
-            )
             embed = discord.Embed(
-                title="🏆 Counting Global Leaderboard",
-                description=box(table, lang="prolog"),
-                color=await ctx.embed_color(),
+                title="🏆 Counting Leaderboard", description="\n".join(lines), colour=colour
             )
-            embed.set_footer(text=f"Page {page_num}/{total_pages} · {footer_base}")
-            pages.append(embed)
-        await SimpleMenu(pages=pages, disable_after_timeout=True, timeout=120).start(ctx)
+            embed.set_footer(text=f"Page {page + 1}/{pages} · {footer}")
+            embeds.append(embed)
+        await SimpleMenu(pages=embeds, disable_after_timeout=True, timeout=120).start(ctx)
+
+    @counting.command(name="reset", with_app_command=False)
+    async def counting_reset(self, ctx: commands.Context) -> None:
+        """
+        Reset the count back to 0.
+
+        Only the server owner, administrators and the reset roles can use this.
+        """
+        cfg = await self.settings.get(ctx.guild)
+        author = ctx.author
+        allowed = (
+            author == ctx.guild.owner
+            or author.guild_permissions.administrator
+            or any(role.id in cfg["reset_roles"] for role in author.roles)
+            or await ctx.bot.is_owner(author)
+        )
+        if not allowed:
+            return await ctx.send("You do not have permission to reset the count.")
+        view = ConfirmView(author, disable_buttons=True)
+        view.message = await ctx.send("Are you sure you want to reset the count?", view=view)
+        await view.wait()
+        if not view.result:
+            return await ctx.send("Reset cancelled.")
+        await self.settings.set(ctx.guild, count=0, last_user_id=None)
+        await ctx.send("The count has been reset to 0.")
 
     @counting.command(name="resetme", with_app_command=False)
     @commands.cooldown(1, 460, commands.BucketType.user)
-    async def resetme(self, ctx: commands.Context) -> None:
+    async def counting_resetme(self, ctx: commands.Context) -> None:
         """
         Reset your own counting stats.
 
-        This will clear your count and last counted timestamp.
-        This action cannot be undone, so use it carefully with the confirmation prompt.
+        This cannot be undone.
         """
         view = ConfirmView(ctx.author, disable_buttons=True)
         view.message = await ctx.send(
@@ -135,8 +141,7 @@ class UserCommands(commands.Cog):
             view=view,
         )
         await view.wait()
-        if view.result:
-            await self.settings.clear_user(ctx.author)
-            await ctx.send("Your stats have been reset.")
-        else:
-            await ctx.send("Reset cancelled.")
+        if not view.result:
+            return await ctx.send("Reset cancelled.")
+        await self.settings.reset_user(ctx.author.id)
+        await ctx.send("Your stats have been reset.")

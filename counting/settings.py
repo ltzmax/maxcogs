@@ -27,97 +27,154 @@ from typing import Any
 import discord
 from redbot.core import Config
 
+GUILD_DEFAULTS: dict[str, Any] = {
+    "enabled": False,
+    "channel": None,
+    "count": 0,
+    "last_user_id": None,
+    "reply_lifetime": 10,
+    "delete_replies": False,
+    "silent": False,
+    "reactions": False,
+    "reaction_emoji": "✅",
+    "block_consecutive": False,
+    "min_account_age": 0,
+    "ruin_mode": False,
+    "ruin_role_id": None,
+    "ruin_role_duration": None,
+    "ruin_exempt_roles": [],
+    "reset_roles": [],
+    "temp_roles": {},
+    "goals": [],
+    "delete_goal_message": False,
+    "progress": False,
+    "progress_interval": 10,
+    "delete_progress_message": False,
+    "notify_wrong": False,
+    "notify_edit": False,
+    "messages": {},
+}
+
+USER_DEFAULTS: dict[str, Any] = {"count": 0, "last_count_timestamp": None}
+
+RENAMED: dict[str, str] = {
+    "toggle": "enabled",
+    "delete_after": "reply_lifetime",
+    "toggle_delete_after": "delete_replies",
+    "use_silent": "silent",
+    "toggle_reactions": "reactions",
+    "default_reaction": "reaction_emoji",
+    "same_user_to_count": "block_consecutive",
+    "allow_ruin": "ruin_mode",
+    "excluded_roles": "ruin_exempt_roles",
+    "toggle_goal_delete": "delete_goal_message",
+    "toggle_progress": "progress",
+    "toggle_progress_delete": "delete_progress_message",
+    "toggle_edit_message": "notify_edit",
+    "toggle_next_number_message": "notify_wrong",
+}
+
+LEGACY_MESSAGES: dict[str, tuple[str, str]] = {
+    "default_edit_message": (
+        "edit",
+        "You can't edit your messages here. Next number: {next_count}",
+    ),
+    "default_next_number_message": ("wrong", "Next number should be {next_count}."),
+    "default_same_user_message": (
+        "same_user",
+        "You cannot count consecutively. Wait for someone else.",
+    ),
+    "ruin_message": ("ruin", "{user} ruined the count at {count}! Starting back at 1."),
+    "goal_message": ("goal", "{user} reached the goal of {goal}! Congratulations!"),
+    "progress_message": (
+        "progress",
+        "{remaining} counts left to reach the goal of {goal}!",
+    ),
+}
+
+
+def migrate(data: dict[str, Any]) -> bool:
+    changed = False
+    for old, new in RENAMED.items():
+        if old in data:
+            data[new] = data.pop(old)
+            changed = True
+    for old, (kind, default) in LEGACY_MESSAGES.items():
+        if old in data:
+            text = data.pop(old)
+            if text != default:
+                data.setdefault("messages", {}).setdefault(kind, [text])
+            changed = True
+    if "goal" in data:
+        legacy = data.pop("goal")
+        values = legacy if isinstance(legacy, list) else [legacy]
+        goals = {int(g) for g in data.get("goals", []) if isinstance(g, (int, float))}
+        goals.update(
+            int(g) for g in values if isinstance(g, (int, float)) and not isinstance(g, bool)
+        )
+        data["goals"] = sorted(goals)
+        changed = True
+    return changed
+
 
 class SettingsManager:
-    """Manages guild and user settings with caching."""
-
-    def __init__(self, config: Config):
+    def __init__(self, config: Config) -> None:
         self.config = config
-        self._guild_cache: dict[int, dict[str, Any]] = {}
-        self._user_cache: dict[int, dict[str, Any]] = {}
+        self._guilds: dict[int, dict[str, Any]] = {}
+        self._users: dict[int, dict[str, Any]] = {}
 
-    async def initialize(self) -> None:
-        """Load guild and user settings into cache, then run one-time migrations."""
-        self._guild_cache = await self.config.all_guilds()
-        self._user_cache = await self.config.all_users()
-        await self._migrate_legacy_goals()
+    async def load(self) -> None:
+        for guild_id, data in (await self.config.all_guilds()).items():
+            if migrate(data):
+                async with self.config.guild_from_id(guild_id).all() as stored:
+                    stored.clear()
+                    stored.update(data)
+            self._guilds[guild_id] = data
+        self._users = await self.config.all_users()
 
-    # will be removed later just to make sure everyone gets
-    # the new goals field over from goal without needing to use the command again.
-    async def _migrate_legacy_goals(self) -> None:
-        """Migrate legacy 'goal' field to 'goals' list for all cached guilds."""
-        for guild_id, data in self._guild_cache.items():
-            legacy_goal = data.get("goal")
-            if legacy_goal is None:
-                continue
-            goals = data.get("goals", [])
-            cleaned = sorted({int(g) for g in goals if isinstance(g, (int, float))})
-            migrated = False
-            if isinstance(legacy_goal, (int, float)) and int(legacy_goal) not in cleaned:
-                cleaned.append(int(legacy_goal))
-                migrated = True
-            elif isinstance(legacy_goal, list):
-                for g in legacy_goal:
-                    if isinstance(g, (int, float)) and int(g) not in cleaned:
-                        cleaned.append(int(g))
-                        migrated = True
-            if migrated:
-                cleaned = sorted(set(cleaned))
-            await self.config.guild_from_id(guild_id).goals.set(cleaned)
-            await self.config.guild_from_id(guild_id).goal.set(None)
-            data["goals"] = cleaned
-            data["goal"] = None
+    async def get(self, guild: discord.Guild) -> dict[str, Any]:
+        if guild.id not in self._guilds:
+            self._guilds[guild.id] = await self.config.guild(guild).all()
+        return self._guilds[guild.id]
 
-    async def get_guild_settings(self, guild: discord.Guild) -> dict[str, Any]:
-        """Retrieve guild settings from cache, falling back to Config for new guilds."""
-        if guild.id not in self._guild_cache:
-            self._guild_cache[guild.id] = await self.config.guild(guild).all()
-        return self._guild_cache[guild.id]
-
-    async def get_user_settings(self, user: discord.Member) -> dict[str, Any]:
-        """Retrieve user settings from cache, falling back to Config for new users."""
-        if user.id not in self._user_cache:
-            self._user_cache[user.id] = await self.config.user(user).all()
-        return self._user_cache[user.id]
-
-    async def update_guild(self, guild: discord.Guild, key: str, value: Any) -> None:
-        """Update a single guild config key and keep cache in sync."""
-        await self.config.guild(guild).set_raw(key, value=value)
-        if guild.id not in self._guild_cache:
-            self._guild_cache[guild.id] = await self.config.guild(guild).all()
-        self._guild_cache[guild.id][key] = value
-
-    async def update_guild_multi(self, guild: discord.Guild, updates: dict[str, Any]) -> None:
-        """Batch-update multiple guild config keys in a single config write."""
+    async def set(self, guild: discord.Guild, **updates: Any) -> None:
         async with self.config.guild(guild).all() as data:
-            for key, value in updates.items():
-                data[key] = value
-        if guild.id not in self._guild_cache:
-            self._guild_cache[guild.id] = await self.config.guild(guild).all()
-        self._guild_cache[guild.id].update(updates)
+            data.update(updates)
+        if guild.id in self._guilds:
+            self._guilds[guild.id].update(updates)
+        else:
+            self._guilds[guild.id] = await self.config.guild(guild).all()
 
-    async def update_user(self, user: discord.Member, key: str, value: Any) -> None:
-        """Update a single user config key and keep cache in sync."""
-        await self.config.user(user).set_raw(key, value=value)
-        if user.id not in self._user_cache:
-            self._user_cache[user.id] = await self.config.user(user).all()
-        self._user_cache[user.id][key] = value
-
-    async def update_user_multi(self, user: discord.Member, updates: dict[str, Any]) -> None:
-        """Batch-update multiple user config keys in a single config write."""
-        async with self.config.user(user).all() as data:
-            for key, value in updates.items():
-                data[key] = value
-        if user.id not in self._user_cache:
-            self._user_cache[user.id] = await self.config.user(user).all()
-        self._user_cache[user.id].update(updates)
-
-    async def clear_guild(self, guild: discord.Guild) -> None:
-        """Clear guild settings and refresh cache."""
+    async def reset(self, guild: discord.Guild) -> None:
         await self.config.guild(guild).clear()
-        self._guild_cache[guild.id] = await self.config.guild(guild).all()
+        self._guilds[guild.id] = await self.config.guild(guild).all()
 
-    async def clear_user(self, user: discord.Member) -> None:
-        """Clear user settings and refresh cache."""
-        await self.config.user(user).clear()
-        self._user_cache[user.id] = {"count": 0, "last_count_timestamp": None}
+    def cached_guilds(self) -> list[tuple[int, dict[str, Any]]]:
+        return list(self._guilds.items())
+
+    async def user(self, user_id: int) -> dict[str, Any]:
+        if user_id not in self._users:
+            self._users[user_id] = await self.config.user_from_id(user_id).all()
+        return self._users[user_id]
+
+    async def set_user(self, user_id: int, **updates: Any) -> None:
+        async with self.config.user_from_id(user_id).all() as data:
+            data.update(updates)
+        if user_id in self._users:
+            self._users[user_id].update(updates)
+        else:
+            self._users[user_id] = await self.config.user_from_id(user_id).all()
+
+    async def reset_user(self, user_id: int) -> None:
+        await self.config.user_from_id(user_id).clear()
+        self._users.pop(user_id, None)
+
+    def ranking(self, guild: discord.Guild) -> list[tuple[discord.Member, int]]:
+        rows = []
+        for user_id, data in self._users.items():
+            count = data.get("count", 0)
+            member = guild.get_member(user_id)
+            if count > 0 and member is not None and not member.bot:
+                rows.append((member, count))
+        rows.sort(key=lambda row: row[1], reverse=True)
+        return rows
