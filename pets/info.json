@@ -3,7 +3,7 @@
         "max"
     ],
     "name": "Pets",
-    "install_msg": "Thanks for installing.\n# Get started by reading: <https://github.com/ltzmax/maxcogs/blob/master/docs/Pets.md>",
+    "install_msg": "Thanks for installing.\n## Get started by reading: <https://github.com/ltzmax/maxcogs/blob/master/docs/Pets.md>",
     "description": "Adopt a pet and care for it. Feed it, walk it, dress it up, teach it tricks and earn badges while it levels up with you. Claim a daily reward, take it to the vet when it's sick, and see the best pets in your server.",
     "short": "Adopt a pet and care for it. Feed it, walk it, dress it up, teach it tricks and earn badges while it levels up with you.",
     "hidden": false,
