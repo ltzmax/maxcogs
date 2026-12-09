@@ -76,7 +76,7 @@ class ForwardCommands:
         """Add a role to the forwarding whitelist."""
         if role >= ctx.guild.me.top_role:
             return await ctx.send("You can't set a role higher than or equal to mine.")
-        allowed_roles = self._get_cache(ctx.guild.id).get("fd_allowed_roles", set())
+        allowed_roles = set(self._get_cache(ctx.guild.id).get("fd_allowed_roles", ()))
         if role.id in allowed_roles:
             return await ctx.send(f"{role.name} is already whitelisted.")
         allowed_roles.add(role.id)
@@ -86,7 +86,7 @@ class ForwardCommands:
     @forwarddeleter.command(name="removerole")
     async def fd_removerole(self, ctx: commands.Context, role: discord.Role) -> None:
         """Remove a role from the forwarding whitelist."""
-        allowed_roles = self._get_cache(ctx.guild.id).get("fd_allowed_roles", set())
+        allowed_roles = set(self._get_cache(ctx.guild.id).get("fd_allowed_roles", ()))
         if role.id not in allowed_roles:
             return await ctx.send(f"{role.name} is not in the whitelist.")
         allowed_roles.discard(role.id)
@@ -100,7 +100,7 @@ class ForwardCommands:
         *channels: discord.TextChannel | discord.Thread,
     ) -> None:
         """Add channels or threads where forwarding is allowed."""
-        allowed = self._get_cache(ctx.guild.id).get("fd_allowed_channels", set())
+        allowed = set(self._get_cache(ctx.guild.id).get("fd_allowed_channels", ()))
         added, already = [], []
         for ch in channels:
             if ch.id not in allowed:
@@ -124,7 +124,7 @@ class ForwardCommands:
         *channels: discord.TextChannel | discord.Thread,
     ) -> None:
         """Remove channels or threads from the forwarding allowed list."""
-        allowed = self._get_cache(ctx.guild.id).get("fd_allowed_channels", set())
+        allowed = set(self._get_cache(ctx.guild.id).get("fd_allowed_channels", ()))
         removed, missing = [], []
         for ch in channels:
             if ch.id in allowed:

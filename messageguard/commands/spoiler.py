@@ -75,6 +75,8 @@ class SpoilerCommands:
     @nospoiler.command(name="message")
     async def ns_message(self, ctx: commands.Context, *, message: str | None = None) -> None:
         """Set or reset the custom spoiler warning message."""
+        if message and len(message) > 1000:
+            return await ctx.send("Message is too long (max 1000 characters).")
         new_message = message or NS_DEFAULT_WARNING
         await self._update_cache(ctx.guild, "ns_spoiler_warn_message", new_message)
         await ctx.send("Spoiler warning message has been " + ("set." if message else "reset."))
@@ -105,7 +107,7 @@ class SpoilerCommands:
         cfg = self._get_cache(ctx.guild.id)
         warn_msg = cfg.get("ns_spoiler_warn_message", NS_DEFAULT_WARNING)
         spoiler_warning_message = (
-            box(warn_msg, lang="yaml") if len(warn_msg) < 2000 else "Message too long to display."
+            box(warn_msg, lang="yaml") if len(warn_msg) < 1500 else "Message too long to display."
         )
         title = "NoSpoiler Settings"
         header_text = header(title, "medium")

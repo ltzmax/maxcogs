@@ -25,17 +25,15 @@ SOFTWARE.
 import re
 from typing import Final
 
-
 # ForwardDeleter
 FD_WARN_MESSAGE: Final[str] = "You are not allowed to forward message(s)."
 # NoSpoiler
 NS_DEFAULT_WARNING: Final[str] = "Usage of spoiler is not allowed in this server."
 SPOILER_REGEX = re.compile(r"(?s)\|\|(.+?)\|\|")
+CODE_REGEX = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
 # RestrictPosts
 RP_DEFAULT_MSG: Final[str] = (
     "Your message was deleted because it must contain an attachment or a link."
 )
 RP_DEFAULT_TITLE: Final[str] = "Warning"
-RP_URL_REGEX = re.compile(
-    r"http[s]?://(?:[a-zA-Z]|[0-9]|[_@.&+-]|[!*\\(\\),]|(?:%[0-9a-fA-F][0-9a-fA-F]))+"
-)
+RP_URL_REGEX = re.compile(r"https?://[^\s<>]+", re.IGNORECASE)
