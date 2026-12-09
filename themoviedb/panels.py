@@ -107,8 +107,18 @@ class StudioPanel(discord.ui.LayoutView):
             for i in range(0, len(keys), CHUNK)
         ]
         buttons = discord.ui.ActionRow(
-            _Button(self._all_on, label="Follow all", style=discord.ButtonStyle.success, disabled=disabled),
-            _Button(self._all_off, label="Unfollow all", style=discord.ButtonStyle.danger, disabled=disabled),
+            _Button(
+                self._all_on,
+                label="Follow all",
+                style=discord.ButtonStyle.success,
+                disabled=disabled,
+            ),
+            _Button(
+                self._all_off,
+                label="Unfollow all",
+                style=discord.ButtonStyle.danger,
+                disabled=disabled,
+            ),
             _Button(
                 self._webhooks,
                 label=f"Webhooks: {'on' if webhooks else 'off'}",
@@ -193,7 +203,9 @@ class KeyPanel(discord.ui.LayoutView):
                 discord.ui.TextDisplay(text),
                 discord.ui.ActionRow(
                     _Button(self._open, label="Set API key", style=discord.ButtonStyle.primary),
-                    discord.ui.Button(style=discord.ButtonStyle.link, label="TMDB API page", url=KEY_URL),
+                    discord.ui.Button(
+                        style=discord.ButtonStyle.link, label="TMDB API page", url=KEY_URL
+                    ),
                 ),
             )
         )

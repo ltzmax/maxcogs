@@ -63,7 +63,10 @@ class _OwnedView(discord.ui.LayoutView):
         self.message: discord.Message | None = None
 
     async def interaction_check(self, interaction: discord.Interaction) -> bool:
-        if interaction.user.id == self.ctx.author.id or interaction.user.id in self.ctx.bot.owner_ids:
+        if (
+            interaction.user.id == self.ctx.author.id
+            or interaction.user.id in self.ctx.bot.owner_ids
+        ):
             return True
         await interaction.response.send_message("This menu isn't yours.", ephemeral=True)
         return False
@@ -127,9 +130,7 @@ class SettingsView(_OwnedView):
             )
 
         problems = [
-            f"{ch.mention} needs {', '.join(m)}"
-            for ch in active
-            if (m := missing_permissions(ch))
+            f"{ch.mention} needs {', '.join(m)}" for ch in active if (m := missing_permissions(ch))
         ]
         if problems and self.enabled:
             c.add_item(discord.ui.Separator())
@@ -209,7 +210,6 @@ class SettingsView(_OwnedView):
 
 
 class StatsView(_OwnedView):
-
     def __init__(self, cog: commands.Cog, ctx: commands.Context) -> None:
         super().__init__(ctx)
         self.cog = cog
@@ -226,7 +226,9 @@ class StatsView(_OwnedView):
         for key, label in (("numbers", "Numbers"), ("chart", "Chart")):
             b = discord.ui.Button(
                 label=label,
-                style=discord.ButtonStyle.primary if self.page == key else discord.ButtonStyle.secondary,
+                style=discord.ButtonStyle.primary
+                if self.page == key
+                else discord.ButtonStyle.secondary,
                 disabled=self.page == key,
             )
             b.callback = self._tab(key)
@@ -277,11 +279,7 @@ class StatsView(_OwnedView):
         )
 
         c.add_item(discord.ui.Separator())
-        c.add_item(
-            discord.ui.TextDisplay(
-                f"-# Timezone: {s['tz']}"
-            )
-        )
+        c.add_item(discord.ui.TextDisplay(f"-# Timezone: {s['tz']}"))
         c.add_item(discord.ui.Separator(visible=False))
         c.add_item(self._tabs())
 
@@ -293,16 +291,16 @@ class StatsView(_OwnedView):
                 f"## 📈 Published per day\n**{total:,}** in the last {self.days} days"
             )
         )
-        c.add_item(
-            discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{CHART_NAME}"))
-        )
+        c.add_item(discord.ui.MediaGallery(discord.MediaGalleryItem(f"attachment://{CHART_NAME}")))
         c.add_item(discord.ui.Separator(visible=False))
         c.add_item(self._tabs())
         ranges = discord.ui.ActionRow()
         for n in RANGES:
             b = discord.ui.Button(
                 label=f"{n}d",
-                style=discord.ButtonStyle.primary if n == self.days else discord.ButtonStyle.secondary,
+                style=discord.ButtonStyle.primary
+                if n == self.days
+                else discord.ButtonStyle.secondary,
                 disabled=n == self.days,
             )
             b.callback = self._range(n)

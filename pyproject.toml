@@ -1,6 +1,7 @@
 [tool.ruff]
 line-length = 99
 target-version = "py310"
+exclude = ["pets/species.py"]
 
 [tool.ruff.lint]
 select = [

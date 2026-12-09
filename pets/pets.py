@@ -464,9 +464,7 @@ class Pets(commands.Cog):
         await ctx.send(text if pet else "You don't have a pet.")
 
     @pets.command(name="show", aliases=["profile"])
-    async def pets_show(
-        self, ctx: commands.Context, member: discord.Member | None = None
-    ) -> None:
+    async def pets_show(self, ctx: commands.Context, member: discord.Member | None = None) -> None:
         """Look at your pet, or someone else's."""
         member = member or ctx.author
         pet, sp, _ = await self.with_pet(member)

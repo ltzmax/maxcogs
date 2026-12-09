@@ -147,7 +147,9 @@ class Notifier:
             return await channel.create_webhook(name=WEBHOOK_NAME)
         except discord.Forbidden:
             await self.cog.config.guild(guild).use_webhook.set(False)
-            log.warning("Missing webhook access in %s, webhooks turned off for the server.", channel)
+            log.warning(
+                "Missing webhook access in %s, webhooks turned off for the server.", channel
+            )
         except discord.HTTPException as error:
             if error.code == 30007:
                 await self.cog.config.guild(guild).use_webhook.set(False)

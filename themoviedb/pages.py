@@ -183,7 +183,6 @@ def single_view(page: list[Any]) -> discord.ui.LayoutView:
     return view
 
 
-
 def person_label(data: dict[str, Any]) -> str:
     department = data.get("known_for_department")
     return f"{data['name']} ({department})" if department else data["name"]

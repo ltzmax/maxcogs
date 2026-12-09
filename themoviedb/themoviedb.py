@@ -107,7 +107,9 @@ class TheMovieDB(commands.Cog):
             if match:
                 ids = [int(match.group(1))]
             else:
-                found = await self.tmdb.search(kind, query, bool(getattr(ctx.channel, "nsfw", False)))
+                found = await self.tmdb.search(
+                    kind, query, bool(getattr(ctx.channel, "nsfw", False))
+                )
                 ids = [item["id"] for item in found[:MAX_RESULTS]]
             if not ids:
                 return await ctx.send(f"No results found for `{query}`.")
@@ -136,10 +138,14 @@ class TheMovieDB(commands.Cog):
     ) -> list[app_commands.Choice[str]]:
         if not current.strip():
             return []
-        found = await self.tmdb.search(kind, current, bool(getattr(interaction.channel, "nsfw", False)))
+        found = await self.tmdb.search(
+            kind, current, bool(getattr(interaction.channel, "nsfw", False))
+        )
         return [
             app_commands.Choice(
-                name=f"{EMOJI[kind]} {person_label(item) if kind == PERSON else label(kind, item)}"[:100],
+                name=f"{EMOJI[kind]} {person_label(item) if kind == PERSON else label(kind, item)}"[
+                    :100
+                ],
                 value=f"tmdb:{item['id']}",
             )
             for item in found[:MAX_RESULTS]
@@ -229,7 +235,10 @@ class TheMovieDB(commands.Cog):
         if role >= ctx.guild.me.top_role:
             return await ctx.send("That role is higher than my highest role.")
         await self.config.guild(ctx.guild).ping_role.set(role.id)
-        await ctx.send(f"New trailers will ping {role.mention}.", allowed_mentions=discord.AllowedMentions.none())
+        await ctx.send(
+            f"New trailers will ping {role.mention}.",
+            allowed_mentions=discord.AllowedMentions.none(),
+        )
 
     @tmdbset.command(name="webhook")
     async def tmdbset_webhook(self, ctx: commands.Context, enabled: bool) -> None:

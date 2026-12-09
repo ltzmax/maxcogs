@@ -891,7 +891,9 @@ class ItemPriceConfigView(discord.ui.LayoutView):
         select_row = discord.ui.ActionRow(_ItemSelect(self, self.page, disabled=disabled))
         nav_row = discord.ui.ActionRow()
         if self.page > 0:
-            nav_row.add_item(_PageNavBtn("prev", self, disabled=disabled, label="Previous", emoji="◀️"))
+            nav_row.add_item(
+                _PageNavBtn("prev", self, disabled=disabled, label="Previous", emoji="◀️")
+            )
         if self.page < self.total_pages - 1:
             nav_row.add_item(_PageNavBtn("next", self, disabled=disabled, label="Next", emoji="▶️"))
         nav_row.add_item(_SetPriceBtn(self, disabled=disabled))
@@ -1438,7 +1440,9 @@ class CraftView(discord.ui.LayoutView):
         )
         nav_row = discord.ui.ActionRow()
         if self.page > 0:
-            nav_row.add_item(_PageNavBtn("prev", self, disabled=disabled, label="Previous", emoji="◀️"))
+            nav_row.add_item(
+                _PageNavBtn("prev", self, disabled=disabled, label="Previous", emoji="◀️")
+            )
         if self.page < self.total_pages - 1:
             nav_row.add_item(_PageNavBtn("next", self, disabled=disabled, label="Next", emoji="▶️"))
         nav_row.add_item(craft_btn)

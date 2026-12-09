@@ -127,6 +127,7 @@ def series(history: dict[str, int], days: int, today: date) -> list[tuple[date, 
         out.append((d, int(history.get(d.isoformat(), 0))))
     return out
 
+
 BG = (25, 22, 65)  # #191641
 GRID = (58, 54, 104)
 MUTED = (170, 166, 203)
@@ -169,7 +170,12 @@ def render_chart(points: list[tuple[date, int]], width: int = 1000, height: int 
     n = len(points)
     if not any(values):
         msg = "No data yet"
-        d.text(((w - d.textlength(msg, font=font)) / 2, h / 2 - 10 * s), msg, fill=(*MUTED, 255), font=font)
+        d.text(
+            ((w - d.textlength(msg, font=font)) / 2, h / 2 - 10 * s),
+            msg,
+            fill=(*MUTED, 255),
+            font=font,
+        )
     else:
         xs = [left + (i / (n - 1) * cw if n > 1 else cw / 2) for i in range(n)]
         ys = [top + ch - v / peak * ch for v in values]
@@ -192,7 +198,12 @@ def render_chart(points: list[tuple[date, int]], width: int = 1000, height: int 
     if points:
         d.text((left, h - 24 * s), fmt(points[0][0]), fill=(*MUTED, 255), font=font)
         last = fmt(points[-1][0])
-        d.text((w - right - d.textlength(last, font=font), h - 24 * s), last, fill=(*MUTED, 255), font=font)
+        d.text(
+            (w - right - d.textlength(last, font=font), h - 24 * s),
+            last,
+            fill=(*MUTED, 255),
+            font=font,
+        )
 
     img = Image.alpha_composite(img, layer).resize((width, height), Image.Resampling.LANCZOS)
     buf = io.BytesIO()

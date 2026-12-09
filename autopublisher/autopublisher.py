@@ -122,7 +122,6 @@ class AutoPublisher(commands.Cog):
         else:
             await stats.record_publish(self.config)
 
-
     @commands.guild_only()
     @commands.admin_or_permissions(manage_guild=True)
     @commands.group(aliases=["aph", "autopub"])
@@ -143,7 +142,9 @@ class AutoPublisher(commands.Cog):
                 style=discord.ButtonStyle.link, label="Learn more", url=LEARN_MORE, emoji="ℹ️"
             )
         )
-        await ctx.send("This server has no Announcement channels. Turn on Community first.", view=view)
+        await ctx.send(
+            "This server has no Announcement channels. Turn on Community first.", view=view
+        )
 
     @autopublisher.command()
     @commands.bot_has_permissions(manage_messages=True, view_channel=True)
@@ -186,7 +187,9 @@ class AutoPublisher(commands.Cog):
     async def reset(self, ctx: commands.Context) -> None:
         """Reset this server's AutoPublisher settings."""
         view = ConfirmView(ctx.author, disable_buttons=True)
-        view.message = await ctx.send("Reset the AutoPublisher settings for this server?", view=view)
+        view.message = await ctx.send(
+            "Reset the AutoPublisher settings for this server?", view=view
+        )
         await view.wait()
         if view.result:
             await self.config.guild(ctx.guild).clear()
@@ -218,7 +221,9 @@ class AutoPublisher(commands.Cog):
                 "That isn't a valid timezone. Use the `Continent/City` form, like `Europe/Oslo` or `UTC`."
             )
         await self.config.timezone.set(timezone)
-        await ctx.send(f"Timezone set to `{timezone}`. Counters reset at midnight there, no reload needed.")
+        await ctx.send(
+            f"Timezone set to `{timezone}`. Counters reset at midnight there, no reload needed."
+        )
 
     @commands.is_owner()
     @autopublisher.command(hidden=True)
