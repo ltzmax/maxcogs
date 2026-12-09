@@ -23,8 +23,8 @@ SOFTWARE.
 """
 
 from datetime import datetime
+from datetime import timezone as dt_timezone
 from typing import Any, Final
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import aiohttp
 from dcv2nav import LayoutViewPaginator
@@ -32,8 +32,7 @@ from red_commons.logging import getLogger
 from redbot.core import Config, commands
 from redbot.core.bot import Red
 
-from .utils import fetch_events, format_year
-
+from .utils import build_pages, fetch_events, load_timezone
 
 log = getLogger("red.maxcogs.history")
 
@@ -41,7 +40,7 @@ log = getLogger("red.maxcogs.history")
 class History(commands.Cog):
     """A cog to display historical events for a given day in your timezone."""
 
-    __version__: Final[str] = "1.5.0"
+    __version__: Final[str] = "1.6.0"
     __author__: Final[str] = "MAX"
     __docs__: Final[str] = "https://github.com/ltzmax/maxcogs/blob/master/docs/History.md"
 
@@ -51,7 +50,9 @@ class History(commands.Cog):
         default_user = {"timezone": "UTC"}
         self.config.register_user(**default_user)
         headers = {"User-Agent": "Red-HistoryCog/2.0"}
-        self.session = aiohttp.ClientSession(headers=headers)
+        self.session = aiohttp.ClientSession(
+            headers=headers, timeout=aiohttp.ClientTimeout(total=15)
+        )
 
     async def cog_unload(self) -> None:
         await self.session.close()
@@ -62,8 +63,7 @@ class History(commands.Cog):
         return f"{pre_processed}\n\nAuthor: {self.__author__}\nCog Version: {self.__version__}\nDocs: {self.__docs__}"
 
     async def red_delete_data_for_user(self, *, requester: str, user_id: int) -> None:
-        """No user data to delete."""
-        return
+        await self.config.user_from_id(user_id).clear()
 
     @commands.group()
     async def historyset(self, ctx: commands.Context) -> None:
@@ -84,16 +84,12 @@ class History(commands.Cog):
         **Arguments**:
         - `<timezone>`: The timezone to set.
         """
-        try:
-            ZoneInfo(timezone)
-            await self.config.user(ctx.author).timezone.set(timezone)
-            await ctx.send(
-                f"Timezone set to {timezone}. Events will align with your local midnight."
-            )
-        except ZoneInfoNotFoundError:
-            await ctx.send(
+        if load_timezone(timezone) is None:
+            return await ctx.send(
                 "Invalid timezone. Please use <https://whatismyti.me/> for your timezone in the format `Continent/City`."
             )
+        await self.config.user(ctx.author).timezone.set(timezone)
+        await ctx.send(f"Timezone set to {timezone}. Events will align with your local midnight.")
 
     @commands.hybrid_command()
     @commands.bot_has_permissions(embed_links=True)
@@ -114,18 +110,16 @@ class History(commands.Cog):
         - `[p]history` - Events for today.
         - `[p]history 12 25` - Events for December 25.
         """
-        await ctx.typing()
-        user_tz: str = await self.config.user(ctx.author).timezone()
-        try:
-            tz = ZoneInfo(user_tz)
-        except ZoneInfoNotFoundError:
-            tz = ZoneInfo("UTC")
-            log.warning(
-                f"Invalid timezone '{user_tz}' for user {ctx.author.id}, falling back to UTC."
-            )
-
         if (month is None) != (day is None):
             return await ctx.send("Please provide both month and day, or neither.")
+
+        await ctx.typing()
+        user_tz: str = await self.config.user(ctx.author).timezone()
+        tz = load_timezone(user_tz)
+        if tz is None:
+            tz = dt_timezone.utc
+            user_tz = "UTC"
+            log.warning(f"Invalid timezone for user {ctx.author.id}, falling back to UTC.")
 
         if month is None or day is None:
             today = datetime.now(tz)
@@ -135,7 +129,7 @@ class History(commands.Cog):
         else:
             try:
                 display_date = datetime(2000, month, day).strftime("%B %d")
-            except ValueError:
+            except (ValueError, OverflowError):
                 return await ctx.send("Invalid date. Please provide a real month (1-12) and day.")
 
         month_str: str = f"{month:02d}"
@@ -155,20 +149,6 @@ class History(commands.Cog):
         if not events:
             return await ctx.send(f"No notable events found for {display_date}.")
 
-        pages: list[str] = []
-        items_per_page: int = 10
-        (len(events) - 1) // items_per_page + 1
-        for i in range(0, len(events), items_per_page):
-            chunk = events[i : i + items_per_page]
-            i // items_per_page + 1
-            lines = [f"## 📅 On This Day: {display_date}\n"]
-            for event in chunk:
-                year: str | int = event.get("year", "Unknown Year")
-                text: str = event.get("text", "No description available.")
-                display_year: str = format_year(year)
-                lines.append(f"**{display_year}**\n-# {text}\n")
-            lines.append(f"-# Source: muffinlabs · Timezone: {user_tz}")
-            pages.append("\n".join(lines))
-
+        pages = build_pages(events, display_date, f"-# Source: muffinlabs · Timezone: {user_tz}")
         view = LayoutViewPaginator(pages, ctx)
         view.message = await ctx.send(view=view)

@@ -22,16 +22,28 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+import asyncio
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import aiohttp
 import orjson
 from red_commons.logging import getLogger
 
-
 log = getLogger("red.maxcogs.history.utils")
 DEFAULT_ERA_NOTATION = "BC"
+PAGE_CHAR_LIMIT = 3500
+EVENTS_PER_PAGE = 10
+MAX_EVENT_TEXT = 800
 _CIRCA_PREFIXES: tuple[str, ...] = ("circa", "c.", "ca.", "approximately")
+
+
+def load_timezone(name: str) -> ZoneInfo | None:
+    """Return a ZoneInfo for the given name, or None if it is invalid."""
+    try:
+        return ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return None
 
 
 def format_year(year: int | str | None) -> str:
@@ -60,7 +72,6 @@ def format_year(year: int | str | None) -> str:
         if year_str == "unknown year":
             return "Unknown Year"
 
-        # Handle years already formatted with era suffix from the API (e.g. "1479 bc", "500 ad")
         is_bc = year_str.endswith(" bc")
         is_ad = year_str.endswith(" ad")
         if is_bc or is_ad:
@@ -68,30 +79,46 @@ def format_year(year: int | str | None) -> str:
 
         year_int: int = int(year_str)
 
-        # If the API already told us it's BC, make it negative for the formatter below
         if is_bc:
             year_int = -abs(year_int)
+        if year_int == 0:
+            return "Unknown Year"
         if year_int < 0:
-            formatted_year: str = (
-                f"{abs(year_int)} {DEFAULT_ERA_NOTATION}"
-                if year_int != -1
-                else f"1 {DEFAULT_ERA_NOTATION}"
-            )
-        elif 0 < year_int < 1000:
+            formatted_year: str = f"{abs(year_int)} {DEFAULT_ERA_NOTATION}"
+        elif year_int < 1000:
             formatted_year = f"{year_int} AD"
         else:
             formatted_year = str(year_int)
-        return (
-            f"c. {formatted_year}"
-            if is_circa
-            else formatted_year
-            if year_int != 0
-            else "Unknown Year"
-        )
+        return f"c. {formatted_year}" if is_circa else formatted_year
 
     except (ValueError, TypeError) as e:
         log.error("Failed to format year '%s': %s", year, str(e))
         return "Unknown Year"
+
+
+def build_pages(events: list[dict[str, Any]], display_date: str, footer: str) -> list[str]:
+    """Split events into pages that stay under the Components V2 text limit."""
+    header = f"## 📅 On This Day: {display_date}\n"
+    base_size = len(header) + len(footer) + 2
+    pages: list[str] = []
+    entries: list[str] = []
+    size = base_size
+    for event in events:
+        text = str(event.get("text") or "No description available.")
+        if len(text) > MAX_EVENT_TEXT:
+            text = text[: MAX_EVENT_TEXT - 3] + "..."
+        entry = f"**{format_year(event.get('year', 'Unknown Year'))}**\n-# {text}\n"
+        if entries and (
+            len(entries) >= EVENTS_PER_PAGE or size + len(entry) + 1 > PAGE_CHAR_LIMIT
+        ):
+            pages.append("\n".join([header, *entries, footer]))
+            entries = []
+            size = base_size
+        entries.append(entry)
+        size += len(entry) + 1
+    if entries:
+        pages.append("\n".join([header, *entries, footer]))
+    return pages
 
 
 async def fetch_events(
@@ -106,16 +133,24 @@ async def fetch_events(
                     "API request failed with status %s for %s/%s", response.status, month, day
                 )
                 raise ValueError(f"Failed to fetch history data! (Status: {response.status})")
-            try:
-                data = orjson.loads(await response.read())
-                events = data.get("data", {}).get("Events", [])
-                return [
-                    {"year": e.get("year"), "text": e.get("text", "No description available.")}
-                    for e in events
-                ]
-            except orjson.JSONDecodeError as e:
-                log.error("Failed to decode API response for %s/%s: %s", month, day, e)
-                raise ValueError("Error processing history data from muffinlabs.") from e
-    except aiohttp.ClientError as e:
+            body = await response.read()
+    except (aiohttp.ClientError, asyncio.TimeoutError) as e:
         log.error("Network error fetching events for %s/%s: %s", month, day, str(e), exc_info=True)
         raise ValueError(f"Network error while fetching history data: {e}") from e
+
+    try:
+        data = orjson.loads(body)
+    except orjson.JSONDecodeError as e:
+        log.error("Failed to decode API response for %s/%s: %s", month, day, e)
+        raise ValueError("Error processing history data from muffinlabs.") from e
+
+    payload = data.get("data") if isinstance(data, dict) else None
+    events = payload.get("Events") if isinstance(payload, dict) else None
+    if not isinstance(events, list):
+        log.error("Unexpected API response shape for %s/%s", month, day)
+        raise ValueError("Unexpected response from muffinlabs.")
+    return [
+        {"year": e.get("year"), "text": e.get("text") or "No description available."}
+        for e in events
+        if isinstance(e, dict)
+    ]

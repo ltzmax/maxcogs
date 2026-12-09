@@ -23,6 +23,6 @@
         10,
         0
     ],
-    "end_user_data_statement": "This cog does not store any End User Data.",
+    "end_user_data_statement": "This cog stores the timezone each user sets. Users can delete it with the bot's `[p]mydata forgetme` command.",
     "type": "COG"
 }
