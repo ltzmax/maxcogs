@@ -34,12 +34,7 @@ from redbot.core.bot import Red
 from .commands.forward import ForwardCommands
 from .commands.restrict import RestrictCommands
 from .commands.spoiler import SpoilerCommands
-from .container import (
-    FD_WARN_MESSAGE,
-    NS_DEFAULT_WARNING,
-    RP_DEFAULT_MSG,
-    RP_DEFAULT_TITLE,
-)
+from .container import FD_WARN_MESSAGE, NS_DEFAULT_WARNING, RP_DEFAULT_MSG, RP_DEFAULT_TITLE
 from .utils import (
     MODERATED_TYPES,
     can_moderate,
@@ -53,6 +48,7 @@ from .utils import (
     send_restrict_warning,
     send_spoiler_warning,
 )
+
 
 log = getLogger("red.maxcogs.messageguard")
 
@@ -142,6 +138,7 @@ class MessageGuard(ForwardCommands, SpoilerCommands, RestrictCommands, commands.
                 cached[key] = set(value) if key in SET_KEYS else value
 
     def format_help_for_context(self, ctx: commands.Context) -> str:
+        """Thanks Sinbad!"""
         pre = super().format_help_for_context(ctx)
         return f"{pre}\n\nAuthor: {self.__author__}\nCog Version: {self.__version__}\nDocs: {self.__docs__}"
 

@@ -29,6 +29,7 @@ from red_commons.logging import getLogger
 
 from .container import CODE_REGEX, RP_URL_REGEX, SPOILER_REGEX
 
+
 log = getLogger("red.maxcogs.messageguard.utils")
 
 GuildChannel = discord.TextChannel | discord.Thread | discord.ForumChannel
