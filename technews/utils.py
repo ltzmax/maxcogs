@@ -24,6 +24,7 @@ SOFTWARE.
 
 import discord
 
+
 ChannelOrThread = discord.TextChannel | discord.Thread
 
 

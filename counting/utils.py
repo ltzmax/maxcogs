@@ -26,6 +26,7 @@ import re
 
 import discord
 
+
 MAX_NUMBER_LENGTH = 18
 MIN_DURATION = 60
 MAX_DURATION = 30 * 86400

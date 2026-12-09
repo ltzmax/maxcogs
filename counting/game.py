@@ -33,6 +33,7 @@ from red_commons.logging import getLogger
 from .messages import pick, render, variants
 from .utils import channel_problem, parse_number
 
+
 log = getLogger("red.maxcogs.counting.game")
 
 

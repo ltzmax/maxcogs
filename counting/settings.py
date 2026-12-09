@@ -27,6 +27,7 @@ from typing import Any
 import discord
 from redbot.core import Config
 
+
 GUILD_DEFAULTS: dict[str, Any] = {
     "enabled": False,
     "channel": None,

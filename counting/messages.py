@@ -27,6 +27,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+
 MAX_VARIANTS = 10
 MAX_LENGTH = 300
 PLACEHOLDER = re.compile(r"\{(\w+)\}")

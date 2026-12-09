@@ -36,6 +36,7 @@ from .feed import Article, FeedClient
 from .utils import ChannelOrThread, can_post
 from .views import NewsLayout
 
+
 log = getLogger("red.maxcogs.technews")
 
 FEED_URL: Final[str] = "https://wccftech.com/feed/"

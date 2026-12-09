@@ -31,6 +31,7 @@ from redbot.core.utils.views import ConfirmView, SimpleMenu
 
 from ..utils import shorten
 
+
 PER_PAGE = 15
 MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 

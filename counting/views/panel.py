@@ -22,7 +22,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-from typing import Any, Awaitable, Callable
+import contextlib
+from collections.abc import Awaitable, Callable
+from typing import Any
 
 import discord
 import emoji
@@ -48,6 +50,7 @@ from ..utils import (
     parse_ints,
     shorten,
 )
+
 
 PAGES: dict[str, str] = {
     "overview": "Overview",
@@ -165,10 +168,8 @@ class SettingsPanel(discord.ui.LayoutView):
             if isinstance(child, (discord.ui.Button, discord.ui.Select)):
                 child.disabled = True
         if self.message:
-            try:
+            with contextlib.suppress(discord.HTTPException):
                 await self.message.edit(view=self)
-            except discord.HTTPException:
-                pass
 
     def _nav(self) -> discord.ui.ActionRow:
         select = discord.ui.Select(

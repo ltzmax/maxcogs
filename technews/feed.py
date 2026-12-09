@@ -35,6 +35,7 @@ import feedparser
 from bs4 import BeautifulSoup
 from red_commons.logging import getLogger
 
+
 log = getLogger("red.maxcogs.technews.feed")
 
 USER_AGENT = "Mozilla/5.0 (compatible; RedBot-TechNews; +https://github.com/ltzmax/maxcogs)"
