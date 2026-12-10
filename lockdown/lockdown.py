@@ -75,9 +75,7 @@ class Lockdown(commands.Cog):
                     "❌ Threads can only be locked/unlocked for @everyone, not specific roles."
                 )
             if not ctx.channel.permissions_for(ctx.guild.me).manage_threads:
-                return await ctx.send(
-                    "❌ I need the `Manage Threads` permission in this thread."
-                )
+                return await ctx.send("❌ I need the `Manage Threads` permission in this thread.")
             current_locked = ctx.channel.locked
             if current_locked == is_lock:
                 return await ctx.send(
