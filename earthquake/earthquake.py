@@ -28,7 +28,6 @@ from typing import Final
 
 import aiohttp
 import discord
-import orjson
 from discord.ext import tasks
 from red_commons.logging import getLogger
 from redbot.core import Config, commands
@@ -91,7 +90,7 @@ class Earthquake(commands.Cog):
         }
         self.config.register_guild(**default_settings)
         self.config.register_global(**default_global)
-        self.session = aiohttp.ClientSession(json_serialize=orjson.dumps)
+        self.session = aiohttp.ClientSession()
         self.earthquake_check.start()
 
     def format_help_for_context(self, ctx: commands.Context) -> str:
@@ -136,7 +135,7 @@ class Earthquake(commands.Cog):
                     exc_info=True,
                 )
                 return []
-            data = await response.json(loads=orjson.loads)
+            data = await response.json()
             if not isinstance(data, dict) or "features" not in data:
                 logger.error("Invalid USGS API response format")
                 return []

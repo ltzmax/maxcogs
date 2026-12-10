@@ -23,13 +23,12 @@ SOFTWARE.
 """
 
 import asyncio
+import json
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import aiohttp
-import orjson
 from red_commons.logging import getLogger
-
 
 log = getLogger("red.maxcogs.history.utils")
 DEFAULT_ERA_NOTATION = "BC"
@@ -140,8 +139,8 @@ async def fetch_events(
         raise ValueError(f"Network error while fetching history data: {e}") from e
 
     try:
-        data = orjson.loads(body)
-    except orjson.JSONDecodeError as e:
+        data = json.loads(body)
+    except json.JSONDecodeError as e:
         log.error("Failed to decode API response for %s/%s: %s", month, day, e)
         raise ValueError("Error processing history data from muffinlabs.") from e
 

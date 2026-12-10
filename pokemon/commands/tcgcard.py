@@ -23,9 +23,9 @@ SOFTWARE.
 """
 
 import asyncio
+import json
 
 import aiohttp
-import orjson
 from red_commons.logging import getLogger
 from redbot.core import app_commands, commands
 
@@ -142,7 +142,7 @@ class TcgcardCommands:
             ) as response:
                 match response.status:
                     case 200:
-                        output = orjson.loads(await response.read())
+                        output = json.loads(await response.read())
                     case _:
                         log.error("Failed to fetch TCG data status %s", response.status)
                         return await ctx.send(f"https://http.cat/{response.status}")

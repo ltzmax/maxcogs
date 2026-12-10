@@ -22,11 +22,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+import json
 from typing import Any, Final, Literal
 
 import aiohttp
 import discord
-import orjson
 from red_commons.logging import getLogger
 from redbot.core import Config, commands
 from redbot.core.bot import Red
@@ -83,7 +83,7 @@ class NekosBest(commands.Cog):
                 )
                 return None
             data = await response.read()
-            return orjson.loads(data)
+            return json.loads(data)
 
     async def imgembedgen(
         self, ctx: commands.Context, response: dict[str, Any], category: str

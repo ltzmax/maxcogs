@@ -19,7 +19,7 @@
     "permissions": [
         "embed_links"
     ],
-    "requirements": ["orjson"],
+    "requirements": [],
     "required_privileged_intents": {},
     "optional_privileged_intents": {
         "members": "Lets users be targeted by name or nickname in commands like `hug` and `pat`. Mentions and IDs work without it."
