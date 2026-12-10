@@ -30,6 +30,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 import aiohttp
 from red_commons.logging import getLogger
 
+
 log = getLogger("red.maxcogs.history.utils")
 DEFAULT_ERA_NOTATION = "BC"
 PAGE_CHAR_LIMIT = 3500
