@@ -34,6 +34,7 @@ from redbot.core.bot import Red
 
 from .utils import build_pages, fetch_events, load_timezone
 
+
 log = getLogger("red.maxcogs.history")
 
 
