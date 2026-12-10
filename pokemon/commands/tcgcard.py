@@ -24,6 +24,7 @@ SOFTWARE.
 
 import asyncio
 
+import aiohttp
 import orjson
 from red_commons.logging import getLogger
 from redbot.core import app_commands, commands
@@ -132,9 +133,13 @@ class TcgcardCommands:
         api_key = (await ctx.bot.get_shared_api_tokens("pokemontcg")).get("api_key")
         headers = {"X-Api-Key": api_key} if api_key else None
         await ctx.typing()
-        base_url = f"https://api.pokemontcg.io/v2/cards?q=name:{query}&select={_TCG_FIELDS}"
+        query = query.replace('"', "").strip()
+        name_filter = f'name:"{query}"' if " " in query else f"name:{query}"
+        params = {"q": name_filter, "select": _TCG_FIELDS}
         try:
-            async with self.session.get(base_url, headers=headers) as response:
+            async with self.session.get(
+                "https://api.pokemontcg.io/v2/cards", params=params, headers=headers
+            ) as response:
                 match response.status:
                     case 200:
                         output = orjson.loads(await response.read())
@@ -144,6 +149,9 @@ class TcgcardCommands:
         except asyncio.TimeoutError:
             log.error("Timed out fetching TCG data.")
             return await ctx.send("Operation timed out.")
+        except aiohttp.ClientError as e:
+            log.error("Failed to fetch TCG data: %s", e)
+            return await ctx.send("Could not reach the Pokémon TCG API. Please try again later.")
 
         if not output["data"]:
             return await ctx.send("There are no results for that search.")

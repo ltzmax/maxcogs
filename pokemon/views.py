@@ -37,7 +37,6 @@ log = getLogger("red.maxcogs.whosthatpokemon.views")
 
 POKEAPI_FOOTER = "Powered by PokéAPI"
 
-
 # Credits to flame for the original WhosThatPokemon modal/view design.
 # https://discord.com/channels/133049272517001216/133251234164375552/1104515319604723762
 class WhosThatPokemonModal(discord.ui.Modal, title="Whos That Pokémon?"):
@@ -47,6 +46,9 @@ class WhosThatPokemonModal(discord.ui.Modal, title="Whos That Pokémon?"):
         max_length=14,
         required=True,
     )
+
+    def __init__(self) -> None:
+        super().__init__(timeout=60)
 
     async def on_submit(self, interaction: discord.Interaction) -> None:
         await interaction.response.defer()
@@ -72,7 +74,8 @@ class WhosThatPokemonView(discord.ui.View):
     async def guess_the_pokemon(self, interaction: discord.Interaction, button: discord.ui.Button):
         modal = WhosThatPokemonModal()
         await interaction.response.send_modal(modal)
-        await modal.wait()
+        if await modal.wait():
+            return
         if modal.poke.value.casefold() in self.eligible_names and self.winner is None:
             self.winner = interaction.user
             self.stop()
@@ -305,9 +308,6 @@ class PokemonView(discord.ui.LayoutView):
         section_text = build_section_text(self.pokemon_data, PokemonSection.BASE)
         self._build_content(section_text)
         self.message = await ctx.send(view=self)
-
-
-# ── TCG Card Views ────────────────────────────────────────────────────────────
 
 
 class _GoToPageModal(discord.ui.Modal, title="Go to Page"):
