@@ -7,11 +7,13 @@
     "description": "A cog to convert currencies using ExchangeRate-API.",
     "short": "A cog to convert currencies using ExchangeRate-API.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "currency",
         "convert currency"
     ],
+    "optional_privileged_intents": {},
+    "required_privileged_intents": {},
     "permissions": [],
     "requirements": [],
     "min_python_version": [

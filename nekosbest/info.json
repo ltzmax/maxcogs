@@ -7,7 +7,7 @@
     "description": "Random Nekos.best images + RolePlay Commands.",
     "short": "Random Nekos.best images + RolePlay Commands.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "images",
         "waifu",
@@ -20,6 +20,10 @@
         "embed_links"
     ],
     "requirements": ["orjson"],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {
+        "members": "Lets users be targeted by name or nickname in commands like `hug` and `pat`. Mentions and IDs work without it."
+    },
     "min_python_version": [
         3,
         10,

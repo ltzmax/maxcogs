@@ -13,13 +13,15 @@
     "requirements": [
         "pillow"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "tags": [
         "pokemon",
         "tcgcard",
         "whosthatpokemon",
         "whos that pokemon"
     ],
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "min_python_version": [
         3,
         11,

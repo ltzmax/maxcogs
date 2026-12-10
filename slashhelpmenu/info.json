@@ -17,6 +17,8 @@
         "embed_links"
     ],
     "requirements": [],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "min_python_version": [
         3,
         10,

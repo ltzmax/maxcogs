@@ -7,7 +7,7 @@
     "description": "Count from 1 to infinity! with some customizable settings.",
     "short": "Count from 1 to infinity! with some customizable settings.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "counting",
         "count",
@@ -16,6 +16,12 @@
     "permissions": [
         "manage_messages"
     ],
+    "required_privileged_intents": {
+        "message_content": "Needed to read the number in each message to check the count in counting channels."
+    },
+    "optional_privileged_intents": {
+        "members": "Used for the leaderboard and for removing the temporary ruin role. Members who are not cached are skipped."
+    },
     "requirements": ["emoji>=2.0.0"],
     "min_python_version": [
         3,

@@ -7,7 +7,7 @@
     "description": "Adopt a pet and care for it. Feed it, walk it, dress it up, teach it tricks and earn badges while it levels up with you. Claim a daily reward, take it to the vet when it's sick, and see the best pets in your server.",
     "short": "Adopt a pet and care for it. Feed it, walk it, dress it up, teach it tricks and earn badges while it levels up with you.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "pets",
         "pet",
@@ -16,6 +16,8 @@
         "care"
     ],
     "requirements": [],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "min_python_version": [
         3,
         10,

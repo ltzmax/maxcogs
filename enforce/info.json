@@ -7,7 +7,7 @@
     "description": "Requires users to accept ToS and privacy policy before using any bot commands.",
     "short": "Requires users to accept ToS and privacy policy before using any bot commands.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "tos enforcement",
         "terms of service",
@@ -18,6 +18,10 @@
     "permissions": [
         "embed_links"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {
+        "members": "Used for the total user count in `[p]tosconfig acceptedcount`. Without it, the total only counts users the bot has already seen."
+    },
     "requirements": [],
     "min_python_version": [
         3,

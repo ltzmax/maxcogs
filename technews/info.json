@@ -7,7 +7,7 @@
     "description": "Auto posts new articles from Wccftech to a specified channel in your server.",
     "short": "Auto posts new articles from Wccftech to a specified channel in your server.",
     "hidden": false,
-    "min_bot_version": "3.5.13",
+    "min_bot_version": "3.5.25",
     "tags": [
         "technews",
         "wccftech",
@@ -20,6 +20,8 @@
     "permissions": [
         "embed_links"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "requirements": ["feedparser", "beautifulsoup4"],
     "min_python_version": [
         3,

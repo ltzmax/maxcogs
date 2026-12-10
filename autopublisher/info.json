@@ -7,12 +7,14 @@
     "description": "Automatically publish messages from a news channel.",
     "short": "Automatically publish messages from a news channel.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "news",
         "autopublish",
         "autopublisher"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "permissions": [
         "manage_messages",
         "view_channel",

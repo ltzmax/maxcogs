@@ -18,6 +18,8 @@
         "embed_links",
         "manage_webhooks"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "requirements": ["tenacity"],
     "min_python_version": [
         3,

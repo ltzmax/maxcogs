@@ -7,7 +7,7 @@
     "description": "A game where players commit heists to steal valuable items or currency, using tools to boost success and shields to reduce losses, with a risk of getting caught by police.",
     "short": "Commit daring heists to steal valuable items or currency, using tools to boost success and shields to reduce losses, but beware the risk of getting caught!",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "heist",
         "commit crimes",
@@ -17,6 +17,10 @@
     "permissions": [
         "embed_links"
     ],
+    "required_privileged_intents": {
+        "members": "Needed to find players when a heist finishes, including heists that finish after a bot restart."
+    },
+    "optional_privileged_intents": {},
     "requirements": [],
     "min_python_version": [
         3,

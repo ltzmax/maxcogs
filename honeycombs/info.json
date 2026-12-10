@@ -7,7 +7,7 @@
     "description": "Play a Honeycombs challenge game.",
     "short": "Play a Honeycombs challenge game.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "honeycombs",
         "fun",
@@ -17,6 +17,10 @@
         "embed_links",
         "attach_files"
     ],
+    "required_privileged_intents": {
+        "members": "Needed to look up players when a game ends so winners are paid and eliminated players are charged."
+    },
+    "optional_privileged_intents": {},
     "requirements": [],
     "min_python_version": [
         3,

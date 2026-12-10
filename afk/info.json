@@ -7,7 +7,7 @@
     "description": "AFK Cog that provides AFK functionality for your server.",
     "short": "AFK Cog that provides AFK functionality for your server.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "afk",
         "away from keyboard"
@@ -15,6 +15,10 @@
     "permissions": [
         "embed_links"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {
+        "message_content": "Used to store a short preview of the message that pinged an AFK user, shown in `[p]afkset list`. Without it the pings are still logged, just without the text."
+    },
     "requirements": ["git+https://github.com/ltzmax/maxcogs-utils.git"],
     "min_python_version": [
         3,
