@@ -37,6 +37,7 @@ log = getLogger("red.maxcogs.whosthatpokemon.views")
 
 POKEAPI_FOOTER = "Powered by PokéAPI"
 
+
 # Credits to flame for the original WhosThatPokemon modal/view design.
 # https://discord.com/channels/133049272517001216/133251234164375552/1104515319604723762
 class WhosThatPokemonModal(discord.ui.Modal, title="Whos That Pokémon?"):
