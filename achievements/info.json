@@ -4,8 +4,8 @@
     ],
     "name": "Achievements",
     "install_msg": "Thanks for installing. Run `[p]achievementset` to add achievements, `[p]achievements` to see them.\nThis cog needs the LevelUp cog by vrt-cogs (<https://github.com/vertyco/vrt-cogs>).",
-    "description": "Server achievements that members earn by reaching levels in the LevelUp cog by vrt-cogs.",
-    "short": "Server achievements that members earn by reaching levels in the LevelUp cog by vrt-cogs.",
+    "description": "Setup server achievements that members earn by reaching levels in the LevelUp cog by vrt-cogs.",
+    "short": "Setup server achievements that members earn by reaching levels in the LevelUp cog by vrt-cogs.",
     "hidden": false,
     "min_bot_version": "3.5.25",
     "tags": [
