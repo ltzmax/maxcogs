@@ -51,29 +51,9 @@ class JoinButton(discord.ui.Button):
         game_state = cog.get_game_state(view.guild)
         guild_config = await cog.get_guild_config(view.guild)
         currency_name = await bank.get_currency_name(interaction.guild)
-        winning_price = view.cog.cache["global"]["winning_price"]
-        losing_price = view.cog.cache["global"]["losing_price"]
-        user_balance = await bank.get_balance(interaction.user)
-
-        if user_balance < winning_price + losing_price:
-            return await interaction.response.send_message(
-                f"You do not have enough {currency_name} to enter the game.",
-                ephemeral=True,
-            )
-
-        player_ids = {data["user_id"] for data in game_state.players.values()}
-        if interaction.user.id in player_ids:
-            for number, data in game_state.players.items():
-                if data["user_id"] == interaction.user.id:
-                    return await interaction.response.send_message(
-                        f"You are already in the game as `Player {number}` with shape {data['shape']}. You cannot leave.",
-                        ephemeral=True,
-                    )
-
-        if len(game_state.players) >= 456:
-            return await interaction.response.send_message(
-                "The game is already full. Please wait for the next game to start.",
-                ephemeral=True,
+        async with cog.get_lock(view.guild):
+            text, joined = await self.enter(
+                interaction.user, game_state, guild_config, currency_name
             )
         await interaction.followup.send(text, ephemeral=True)
         if joined:
