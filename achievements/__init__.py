@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+from redbot.core import errors
 from redbot.core.bot import Red
 
 from .achievements import Achievements
