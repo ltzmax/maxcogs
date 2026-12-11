@@ -78,7 +78,7 @@ class WhosThatPokemonCommands:
         - `[generation]` - Where you choose any generation from gen 1 to gen 9.
         """
         await ctx.typing()
-        poke_id = generation or randint(1, 1010)
+        poke_id = generation or randint(1, 1025)
         poke_id_str = f"{poke_id:>03}"
         (species_data, pokemon_data), (hidden_temp, revealed_temp) = await asyncio.gather(
             asyncio.gather(
