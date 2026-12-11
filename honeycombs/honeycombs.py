@@ -40,6 +40,7 @@ from redbot.core.utils.views import ConfirmView, SimpleMenu
 
 from .view import HoneycombView
 
+
 log = getLogger("red.maxcogs.honeycombs")
 
 IMAGE_FORMATS: Final[list[str]] = ["JPEG/JPG", "PNG", "GIF", "WEBP"]

@@ -30,6 +30,7 @@ from red_commons.logging import getLogger
 from redbot.core import bank
 from redbot.core.utils.chat_formatting import humanize_number
 
+
 log = getLogger("red.maxcogs.honeycombs.view")
 
 MAX_PLAYERS = 456
