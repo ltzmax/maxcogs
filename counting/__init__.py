@@ -1,3 +1,4 @@
+from redbot.core.errors import CogLoadError
 from redbot.core.bot import Red
 
 from .counting import Counting
@@ -11,4 +12,6 @@ __red_end_user_data_statement__ = (
 
 
 async def setup(bot: Red) -> None:
+    if not bot.intents.message_content:
+        raise CogLoadError("This cog require the `message_content` intent.")
     await bot.add_cog(Counting(bot))

@@ -21,11 +21,13 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
-
+from redbot.core.errors import CogLoadError
 from redbot.core.bot import Red
 
 from .achievements import Achievements
 
 
 async def setup(bot: Red) -> None:
+    if not bot.intents.members:
+        raise CogLoadError("This cog require the `members` intent.")
     await bot.add_cog(Achievements(bot))
