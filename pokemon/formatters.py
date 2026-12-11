@@ -33,7 +33,7 @@ from .api import API_URL, fetch_data
 
 log = getLogger("red.maxcogs.whosthatpokemon.formatters")
 
-MAX_DESCRIPTION_LENGTH = 4000
+MAX_DESCRIPTION_LENGTH = 3800
 
 
 class PokemonSection(StrEnum):
@@ -183,7 +183,7 @@ async def build_locations_text(session: aiohttp.ClientSession, pokemon_data: dic
     """Fetch and format location encounter data for a Pokémon."""
     location_url = f"{API_URL}/pokemon/{pokemon_data['id']}/encounters"
     location_areas = await fetch_data(session, location_url)
-    if not location_areas:
+    if not location_areas or isinstance(location_areas, dict):
         return "No location data available."
     locations = []
     for location in location_areas:
@@ -198,7 +198,7 @@ async def build_locations_text(session: aiohttp.ClientSession, pokemon_data: dic
             version_name = (
                 detail.get("version", {}).get("name", "Unknown Version").replace("-", " ").title()
             )
-            chance = detail.get("encounter_details", [{}])[0].get("chance", "Unknown")
+            chance = (detail.get("encounter_details") or [{}])[0].get("chance", "Unknown")
             versions.append(f"{version_name}: {chance}%")
         versions_str = "\n".join(versions) if versions else "No version details"
         locations.append(f"**{location_name}:**\n{versions_str}")

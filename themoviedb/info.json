@@ -7,7 +7,7 @@
     "description": "Search for movies and TV shows from themoviedb.org and get notified about new studio trailers.",
     "short": "Search for movies and TV shows from themoviedb.org.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "movies",
         "movie",
@@ -18,6 +18,8 @@
     "permissions": [
         "manage_webhooks"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "requirements": [
         "git+https://github.com/ltzmax/maxcogs-utils.git"
     ],

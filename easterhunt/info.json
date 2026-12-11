@@ -7,7 +7,7 @@
     "description": "Easter hunt cog that provides a fun Easter-themed game where users can hunt for eggs, work for egg shards, give eggs to others or steal, and earn achievements.",
     "short": "Easter hunt cog that provides a fun Easter-themed game where users can hunt for eggs, work for egg shards, give eggs to others or steal, and earn achievements.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "easter",
         "hunting",
@@ -16,6 +16,10 @@
     ],
     "permissions": [],
     "requirements": ["aiosqlite"],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {
+        "members": "Needed for the leaderboard to list players and for the Stealer job to find someone to steal from. Without it, only cached members are found."
+    },
     "min_python_version": [
         3,
         10,

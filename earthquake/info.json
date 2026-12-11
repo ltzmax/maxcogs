@@ -7,7 +7,7 @@
     "description": "Posts live worldwide earthquake updates from USGS to a designated channel.",
     "short": "Posts live worldwide earthquake updates from USGS to a designated channel.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "Earthquake",
         "USGS",
@@ -18,6 +18,8 @@
         "embed_links",
         "manage_webhooks"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "requirements": ["tenacity"],
     "min_python_version": [
         3,

@@ -11,6 +11,10 @@
         10,
         0
     ],
-    "min_bot_version": "3.5.24",
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {
+        "members": "Lets commands find players by partial or fuzzy name, and lets the infected-in-this-server list show everyone. Mentions and IDs work without it."
+    },
+    "min_bot_version": "3.5.25",
     "end_user_data_statement": "This cog stores data on users based off their interactions within the game. Examples of such data are their 'health state' (healthy or infected) or their 'game role' (user, doctor, plaguebearer)."
 }

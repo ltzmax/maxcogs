@@ -25,6 +25,8 @@
         11,
         0
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "hidden": false,
     "disabled": false,
     "type": "COG"

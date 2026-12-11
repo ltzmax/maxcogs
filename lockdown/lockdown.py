@@ -74,6 +74,8 @@ class Lockdown(commands.Cog):
                 return await ctx.send(
                     "❌ Threads can only be locked/unlocked for @everyone, not specific roles."
                 )
+            if not ctx.channel.permissions_for(ctx.guild.me).manage_threads:
+                return await ctx.send("❌ I need the `Manage Threads` permission in this thread.")
             current_locked = ctx.channel.locked
             if current_locked == is_lock:
                 return await ctx.send(
@@ -81,7 +83,7 @@ class Lockdown(commands.Cog):
                     reference=ctx.message.to_reference(fail_if_not_exists=False),
                     mention_author=False,
                 )
-            send_messages = None  # Not used for threads, but for embed logic
+            send_messages = None
         else:
             if not isinstance(ctx.channel, discord.abc.GuildChannel):
                 return await ctx.send(
@@ -89,12 +91,32 @@ class Lockdown(commands.Cog):
                 )
             overwrites = ctx.channel.overwrites_for(target_role) or discord.PermissionOverwrite()
             send_messages = False if is_lock else None
+            if not ctx.channel.permissions_for(ctx.guild.me).manage_roles:
+                return await ctx.send(
+                    "❌ I need the `Manage Permissions` permission in this channel."
+                )
             if overwrites.send_messages == send_messages:
                 return await ctx.send(
                     f"❌ This channel is already {'locked' if is_lock else 'unlocked'} for {role_display}.",
                     reference=ctx.message.to_reference(fail_if_not_exists=False),
                     mention_author=False,
                 )
+
+        try:
+            if is_thread:
+                await ctx.channel.edit(locked=is_lock, archived=False)
+            else:
+                overwrites.send_messages = send_messages
+                await ctx.channel.set_permissions(target_role, overwrite=overwrites)
+        except discord.Forbidden as e:
+            await ctx.send(
+                f"❌ I don't have permission to {'manage' if is_thread else 'set permissions for'} @{role_display} in {ctx.channel.mention}."
+            )
+            logger.warning(
+                f"Failed to {'edit thread' if is_thread else f'set permissions for {target_role.name}'} in {ctx.guild.name} ({ctx.guild.id}): {e}",
+                exc_info=True,
+            )
+            return
 
         title = f"{'Thread' if is_thread else 'Channel'} {'Locked' if is_lock else 'Unlocked'} for {role_display}"
         description = f"{'🔒' if is_lock else '🔓'} {'Locked' if is_lock else 'Unlocked'} {'thread' if is_thread else 'channel'} {ctx.channel.mention} for {role_display}."
@@ -133,22 +155,6 @@ class Lockdown(commands.Cog):
         else:
             await ctx.send(embed=embed)
 
-        try:
-            if is_thread:
-                await ctx.channel.edit(locked=is_lock, archived=False)
-            else:
-                overwrites.send_messages = send_messages
-                await ctx.channel.set_permissions(target_role, overwrite=overwrites)
-        except discord.Forbidden as e:
-            await ctx.send(
-                f"❌ I don't have permission to {'manage' if is_thread else 'set permissions for'} @{role_display} in {ctx.channel.mention}."
-            )
-            logger.warning(
-                f"Failed to {'edit thread' if is_thread else f'set permissions for {target_role.name}'} in {ctx.guild.name} ({ctx.guild.id}): {e}",
-                exc_info=True,
-            )
-            return
-
     async def _parse_reason_and_role(
         self,
         reason: str | None,
@@ -171,7 +177,7 @@ class Lockdown(commands.Cog):
     @commands.guild_only()
     @commands.mod_or_can_manage_channel()
     @commands.hybrid_command()
-    @commands.bot_has_permissions(embed_links=True, manage_channels=True)
+    @commands.bot_has_permissions(embed_links=True)
     @app_commands.describe(
         reason="The reason why you're locking this channel/thread (optional)",
         role="The role to lock the channel for (defaults to @everyone; ignored for threads)",
@@ -203,7 +209,7 @@ class Lockdown(commands.Cog):
     @commands.guild_only()
     @commands.hybrid_command()
     @commands.mod_or_can_manage_channel()
-    @commands.bot_has_permissions(embed_links=True, manage_channels=True)
+    @commands.bot_has_permissions(embed_links=True)
     @app_commands.describe(
         reason="The reason why you're unlocking this channel/thread",
         role="The role to unlock the channel for (defaults to @everyone; ignored for threads)",
@@ -233,7 +239,7 @@ class Lockdown(commands.Cog):
     @commands.group()
     @commands.guild_only()
     @commands.mod_or_can_manage_channel()
-    @commands.bot_has_permissions(manage_channels=True)
+    @commands.bot_has_permissions(manage_threads=True)
     async def thread(self, ctx: commands.Context):
         """Manage thread(s) with [botname]."""
 

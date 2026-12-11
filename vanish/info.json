@@ -7,13 +7,15 @@
     "description": "This will allow you to self-timeout yourself, similar to Twitch's timeout command from streamelemets and fossabot.",
     "short": "This will allow you to self-timeout yourself, similar to Twitch's timeout command from streamelemets and fossabot.",
     "hidden": false,
-    "min_bot_version": "3.5.21",
+    "min_bot_version": "3.5.25",
     "tags": [
         "self-timeout",
         "timeout"
     ],
     "permissions": [],
     "requirements": [],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "min_python_version": [
         3,
         9,

@@ -28,7 +28,6 @@ from typing import Final
 
 import aiohttp
 import discord
-import orjson
 from discord.ext import tasks
 from red_commons.logging import getLogger
 from redbot.core import Config, commands
@@ -37,8 +36,6 @@ from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_ex
 
 logger = getLogger("red.maxcogs.earthquake")
 
-# Maps common country names to all USGS place string variants for that country.
-# USGS uses adjective forms for seas/regions (e.g. "Norwegian Sea" not "Norway Sea").
 COUNTRY_VARIANTS: dict[str, list[str]] = {
     "norway": ["norway", "norwegian"],
     "greece": ["greece", "greek"],
@@ -93,7 +90,7 @@ class Earthquake(commands.Cog):
         }
         self.config.register_guild(**default_settings)
         self.config.register_global(**default_global)
-        self.session = aiohttp.ClientSession(json_serialize=orjson.dumps)
+        self.session = aiohttp.ClientSession()
         self.earthquake_check.start()
 
     def format_help_for_context(self, ctx: commands.Context) -> str:
@@ -113,6 +110,7 @@ class Earthquake(commands.Cog):
         stop=stop_after_attempt(3),
         wait=wait_exponential(multiplier=1, min=2, max=10),
         retry=retry_if_exception_type(aiohttp.ClientError),
+        reraise=True,
         after=lambda retry_state: logger.warning(
             "Retrying USGS fetch (attempt %s)", retry_state.attempt_number
         ),
@@ -128,7 +126,7 @@ class Earthquake(commands.Cog):
             return []
 
         url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"
-        async with self.session.get(url, timeout=10) as response:
+        async with self.session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as response:
             if response.status != 200:
                 logger.error(
                     "USGS API returned %s: %s",
@@ -137,7 +135,7 @@ class Earthquake(commands.Cog):
                     exc_info=True,
                 )
                 return []
-            data = await response.json(loads=orjson.loads)
+            data = await response.json()
             if not isinstance(data, dict) or "features" not in data:
                 logger.error("Invalid USGS API response format")
                 return []
@@ -191,7 +189,6 @@ class Earthquake(commands.Cog):
             if not new_earthquakes:
                 return
 
-            # Update seen IDs keep last 500 to avoid unbounded growth
             new_ids = [eq["id"] for eq in new_earthquakes]
             updated_ids = (seen_ids + new_ids)[-500:]
             await self.config.seen_ids.set(updated_ids)
@@ -224,6 +221,10 @@ class Earthquake(commands.Cog):
             raise
         except (discord.Forbidden, discord.HTTPException) as e:
             logger.error("Error in earthquake_check: %s", e, exc_info=True)
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            logger.error("Failed to fetch earthquakes: %s", e)
+        except Exception as e:
+            logger.error("Unexpected error in earthquake_check: %s", e, exc_info=True)
 
     async def get_or_create_webhook(self, channel: discord.TextChannel) -> discord.Webhook | None:
         """Get or create a webhook for earthquake alerts in the channel."""
@@ -429,7 +430,7 @@ class Earthquake(commands.Cog):
         if role:
             if role >= ctx.guild.me.top_role:
                 return await ctx.send("That role is higher than my highest role.")
-            if role.is_default() or role.is_everyone() or role.name == "@here":
+            if role.is_default() or role.name == "@here":
                 return await ctx.send("Cannot set `@everyone` or `@here` as ping roles.")
             await self.config.guild(ctx.guild).ping_role.set(role.id)
             await ctx.send(f"Earthquake alerts will ping {role.mention}.")

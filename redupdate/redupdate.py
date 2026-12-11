@@ -22,6 +22,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+import shlex
 from typing import Final, Literal
 
 import discord
@@ -94,7 +95,7 @@ class RedUpdate(commands.Cog):
             return False
         await shell._shell_command(
             ctx,
-            f"pip install -U --force-reinstall {package}",
+            f"pip install -U --force-reinstall {shlex.quote(package)}",
             send_message_on_success=False,
         )
         await self._send_update_success(ctx)

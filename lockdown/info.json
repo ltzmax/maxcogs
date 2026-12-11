@@ -7,7 +7,7 @@
     "description": "Let moderators lockdown a channel to prevent messages from being sent.",
     "short": "Let moderators lockdown a channel to prevent messages from being sent.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
     "tags": [
         "lockdown",
         "unlock",
@@ -16,6 +16,8 @@
     "permissions": [
         "manage_channels"
     ],
+    "required_privileged_intents": {},
+    "optional_privileged_intents": {},
     "requirements": [],
     "min_python_version": [
         3,

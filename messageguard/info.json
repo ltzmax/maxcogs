@@ -7,7 +7,13 @@
     "description": "A unified message moderation cog combining spoiler blocking, attachment restriction, and forwarded message deletion.",
     "short": "A unified message moderation cog combining spoiler blocking, attachment restriction, and forwarded message deletion.",
     "hidden": false,
-    "min_bot_version": "3.5.24",
+    "min_bot_version": "3.5.25",
+    "required_privileged_intents": {
+        "message_content": "Needed to detect spoiler text and to check links and attachments in messages."
+    },
+    "optional_privileged_intents": {
+        "members": "Lets the spoiler check see roles on edited messages, so automod-immune staff aren't affected."
+    },
     "tags": [
         "restrict posts",
         "no spoilers",
