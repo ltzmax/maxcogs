@@ -22,15 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
-from redbot.core import errors
 from redbot.core.bot import Red
 
 from .achievements import Achievements
 
 
 async def setup(bot: Red) -> None:
-    if not bot.get_cog("LevelUP"):
-        raise errors.CogLoadError(
-            "You also need to have the LevelUp cog from [vrt-cogs](<https://github.com/vertyco/vrt-cogs>) installed and loaded."
-        )
     await bot.add_cog(Achievements(bot))
