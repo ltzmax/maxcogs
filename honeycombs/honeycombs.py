@@ -23,6 +23,8 @@ SOFTWARE.
 """
 
 import asyncio
+import contextlib
+import copy
 import random
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
@@ -38,15 +40,13 @@ from redbot.core.utils.views import ConfirmView, SimpleMenu
 
 from .view import HoneycombView
 
-
 log = getLogger("red.maxcogs.honeycombs")
 
-MAGIC_BYTES: dict[bytes, str] = {
-    b"\xff\xd8\xff": "JPEG/JPG",
-    b"\x89PNG": "PNG",
-    b"GIF8": "GIF",
-    b"RIFF": "WEBP",
-}
+IMAGE_FORMATS: Final[list[str]] = ["JPEG/JPG", "PNG", "GIF", "WEBP"]
+IMAGE_SIGNATURES: Final[tuple[bytes, ...]] = (b"\xff\xd8\xff", b"\x89PNG", b"GIF8")
+MAX_BALANCE: Final[int] = 2**63 - 1
+JOIN_WINDOW: Final[int] = 120
+DM_DELAY: Final[int] = 1
 
 DEFAULT_SHAPE_ODDS: dict[str, int] = {
     "circle": 20,
@@ -55,48 +55,57 @@ DEFAULT_SHAPE_ODDS: dict[str, int] = {
     "umbrella": 8,
 }
 
+DEFAULT_GUILD: Final[dict[str, Any]] = {
+    "default_start_image": None,
+    "shapes": ["circle⭕️", "triangle△", "star⭐️", "umbrella☂️"],
+    "shape_odds": DEFAULT_SHAPE_ODDS,
+    "mod_only_command": False,
+    "minimum_players": 2,
+    "default_minutes": 10,
+    "dm_results": True,
+}
+
+
+def is_supported_image(data: bytes) -> bool:
+    if data.startswith(b"RIFF"):
+        return data[8:12] == b"WEBP"
+    return data.startswith(IMAGE_SIGNATURES)
+
 
 class GameState:
     def __init__(self, guild: discord.Guild):
         self.guild = guild
         self.active = False
+        self.joining = False
         self.players: dict[int, dict[str, Any]] = {}
         self.start_time: datetime | None = None
         self.end_time: datetime | None = None
+        self.winning_price = 0
+        self.losing_price = 0
 
 
 class HoneyCombs(commands.Cog):
     """Play Honeycombs."""
 
-    __version__: Final[str] = "2.2.0"
+    __version__: Final[str] = "2.3.0"
     __author__: Final[str] = "MAX"
     __docs__: Final[str] = "https://github.com/ltzmax/maxcogs/blob/master/docs/HoneyCombs.md"
 
     def __init__(self, bot: Red):
         self.bot = bot
         self.config = Config.get_conf(self, identifier=34562809777, force_registration=True)
-        self.cache = {"global": {}, "guilds": {}}
-        self.game_states = {}
-        self.locks = {}
+        self.cache: dict[str, Any] = {"global": {}, "guilds": {}}
+        self.game_states: dict[int, GameState] = {}
+        self.locks: dict[int, asyncio.Lock] = {}
         self._game_tasks: dict[int, asyncio.Task] = {}
+        self._dm_tasks: set[asyncio.Task] = set()
         self.session = aiohttp.ClientSession()
-        default_guild = {
-            "players": {},
-            "game_active": False,
-            "default_start_image": None,
-            "shapes": ["circle⭕️", "triangle△", "star⭐️", "umbrella☂️"],
-            "shape_odds": DEFAULT_SHAPE_ODDS,
-            "mod_only_command": False,
-            "minimum_players": 2,
-            "default_minutes": 10,
-        }
         default_global = {
             "winning_price": 100,
             "losing_price": 100,
         }
         self.config.register_global(**default_global)
-        self.config.register_guild(**default_guild)
-        self.bot.loop.create_task(self.initialize_cache())
+        self.config.register_guild(**DEFAULT_GUILD)
 
     def format_help_for_context(self, ctx: commands.Context) -> str:
         """Thanks Sinbad!"""
@@ -107,19 +116,19 @@ class HoneyCombs(commands.Cog):
         """Nothing to delete."""
         return
 
-    async def initialize_cache(self):
-        await self.bot.wait_until_ready()
+    async def cog_load(self) -> None:
         self.cache["global"] = await self.config.all()
         for guild in self.bot.guilds:
             self.cache["guilds"][guild.id] = await self.config.guild(guild).all()
 
-    async def get_guild_config(self, guild: discord.Guild):
+    async def get_guild_config(self, guild: discord.Guild) -> dict[str, Any]:
         if guild.id not in self.cache["guilds"]:
             self.cache["guilds"][guild.id] = await self.config.guild(guild).all()
         return self.cache["guilds"][guild.id]
 
     async def update_guild_config(self, guild: discord.Guild, key: str, value: Any):
-        self.cache["guilds"][guild.id][key] = value
+        guild_config = await self.get_guild_config(guild)
+        guild_config[key] = value
         await self.config.guild(guild).set_raw(key, value=value)
 
     async def update_global_config(self, key: str, value: Any):
@@ -137,24 +146,149 @@ class HoneyCombs(commands.Cog):
         return self.locks[guild.id]
 
     async def cog_unload(self):
-        await self.session.close()
-        for guild_id, task in list(self._game_tasks.items()):
+        tasks = list(self._game_tasks.values())
+        for task in tasks:
             task.cancel()
-            game_state = self.game_states.get(guild_id)
-            if game_state and game_state.active:
-                guild = self.bot.get_guild(guild_id)
-                if guild:
-                    await self.config.guild(guild).players.clear()
-                    await self.config.guild(guild).game_active.set(False)
-        self._game_tasks.clear()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        for guild_id, game_state in self.game_states.items():
+            if game_state.players:
+                await self.refund_players(game_state.guild)
+                game_state.players.clear()
+            game_state.active = False
+            game_state.joining = False
+        for task in list(self._dm_tasks):
+            task.cancel()
+        await self.session.close()
+
+    async def _get_member(self, guild: discord.Guild, user_id: int) -> discord.Member | None:
+        member = guild.get_member(user_id)
+        if member is None:
+            try:
+                member = await guild.fetch_member(user_id)
+            except discord.HTTPException:
+                return None
+        return member
+
+    async def refund_players(self, guild: discord.Guild) -> None:
+        game_state = self.get_game_state(guild)
+        for data in game_state.players.values():
+            if data.get("settled"):
+                continue
+            data["settled"] = True
+            paid = data.get("paid", 0)
+            if paid <= 0:
+                continue
+            member = await self._get_member(guild, data["user_id"])
+            if member is None:
+                log.warning(
+                    "Could not refund the stake of %s: not in the server.", data["user_id"]
+                )
+                continue
+            try:
+                await bank.deposit_credits(member, paid)
+            except Exception:
+                log.exception("Could not refund the stake of %s.", data["user_id"])
+
+    async def _settle_player(
+        self,
+        guild: discord.Guild,
+        number: int,
+        data: dict[str, Any],
+        shape_odds: dict[str, int],
+        winning_price: int,
+        currency_name: str,
+    ) -> dict[str, Any]:
+        data["settled"] = True
+        paid = data.get("paid", 0)
+        shape = data["shape"]
+        member = await self._get_member(guild, data["user_id"])
+        if member is None:
+            return {
+                "passed": False,
+                "label": f"Player {number} - Unknown (ID: {data['user_id']}) | Shape: {shape} - Left the server",
+                "error": None,
+                "amount": 0,
+                "user_id": None,
+                "paid": paid,
+            }
+
+        label = f"Player {number} - {member.display_name} (ID: {member.id}) | Shape: {shape}"
+        shape_key = next((k for k in shape_odds if k in shape.lower()), None)
+        chance = shape_odds.get(shape_key, 20) / 100 if shape_key else 0.20
+        result = {
+            "passed": False,
+            "label": label,
+            "error": None,
+            "amount": 0,
+            "user_id": member.id,
+            "paid": paid,
+        }
+        if random.random() >= chance:
+            return result
+
+        result["passed"] = True
+        total = paid + winning_price
+        if total <= 0:
+            return result
+        try:
+            await bank.deposit_credits(member, total)
+        except Exception as e:
+            result["label"] = f"{label} - Deposit Failed"
+            result["error"] = (
+                f"Failed to deposit {humanize_number(total)} {currency_name} to {member.mention}: {e!s}"
+            )
+            return result
+        result["amount"] = total
+        return result
+
+    async def _send_dms(
+        self, guild: discord.Guild, notices: list[dict[str, Any]], currency_name: str
+    ) -> None:
+        for notice in notices:
+            member = guild.get_member(notice["user_id"])
+            if member is None:
+                continue
+            if notice["passed"]:
+                embed = discord.Embed(
+                    title="🎉 You Passed!",
+                    description=(
+                        "You successfully carved your shape!"
+                        + (
+                            f"\n\nYou received **{humanize_number(notice['amount'])} {currency_name}**."
+                            if notice["amount"] > 0
+                            else ""
+                        )
+                    ),
+                    color=discord.Color.green(),
+                )
+            else:
+                embed = discord.Embed(
+                    title="💀 You were Eliminated.",
+                    description=(
+                        "Your shape broke during the challenge."
+                        + (
+                            f"\n\nYou lost your stake of **{humanize_number(notice['paid'])} {currency_name}**."
+                            if notice["paid"] > 0
+                            else ""
+                        )
+                    ),
+                    color=discord.Color.red(),
+                )
+            embed.set_footer(text=f"Game was held in {guild.name}")
+            try:
+                await member.send(embed=embed)
+            except discord.HTTPException:
+                log.debug(f"Could not send DM to {member} about game results.")
+            await asyncio.sleep(DM_DELAY)
 
     async def run_game(self, ctx: commands.Context):
         game_state = self.get_game_state(ctx.guild)
         guild_config = await self.get_guild_config(ctx.guild)
+        channel = ctx.channel
 
         if not game_state.players:
-            await ctx.send("No players joined the game.")
-            game_state.active = False
+            await channel.send("No players joined the game.")
             return
 
         default_minutes = guild_config["default_minutes"]
@@ -171,93 +305,29 @@ class HoneyCombs(commands.Cog):
             ),
         )
         embed.add_field(name="Players:", value=len(game_state.players))
-        await ctx.send(embed=embed)
+        await channel.send(embed=embed)
 
         await asyncio.sleep(default_minutes * 60)
 
-        winning_price = self.cache["global"]["winning_price"]
-        losing_price = self.cache["global"]["losing_price"]
+        winning_price = game_state.winning_price
+        losing_price = game_state.losing_price
         currency_name = await bank.get_currency_name(ctx.guild)
         guild_config = await self.get_guild_config(ctx.guild)
         shape_odds = guild_config.get("shape_odds", dict(DEFAULT_SHAPE_ODDS))
 
         passed_players, failed_players = [], []
         error_messages = []
+        notices = []
 
-        for num, data in game_state.players.items():
-            user = ctx.guild.get_member(data["user_id"])
-            if user:
-                shape = data["shape"]
-                shape_key = next((k for k in shape_odds if k in shape.lower()), None)
-                chance = shape_odds.get(shape_key, 20) / 100 if shape_key else 0.20
-                player_label = (
-                    f"Player {num} - {user.display_name} (ID: {user.id}) | Shape: {shape}"
-                )
-
-                if random.random() < chance:
-                    if winning_price > 0:
-                        try:
-                            await bank.deposit_credits(user, winning_price)
-                            passed_players.append(player_label)
-                        except Exception as e:
-                            error_messages.append(
-                                f"Failed to deposit {winning_price} {currency_name} to {user.mention}: {e!s}"
-                            )
-                            passed_players.append(f"{player_label} - Deposit Failed")
-                    else:
-                        passed_players.append(player_label)
-                    try:
-                        dm_embed = discord.Embed(
-                            title="🎉 You Passed!",
-                            description=(
-                                "You successfully carved your shape!"
-                                + (
-                                    f"\n\nYou received **{humanize_number(winning_price)} {currency_name}**."
-                                    if winning_price > 0
-                                    else ""
-                                )
-                            ),
-                            color=discord.Color.green(),
-                        )
-                        dm_embed.set_footer(text=f"Game was held in {ctx.guild.name}")
-                        await user.send(embed=dm_embed)
-                    except (discord.HTTPException, discord.Forbidden):
-                        log.error(f"Could not send DM to {user} about game results.")
-                else:
-                    if losing_price > 0:
-                        try:
-                            if await bank.can_spend(user, losing_price):
-                                await bank.withdraw_credits(user, losing_price)
-                                failed_players.append(player_label)
-                            else:
-                                error_messages.append(
-                                    f"{user.mention} has insufficient {currency_name} to cover the loss."
-                                )
-                                failed_players.append(f"{player_label} - Withdrawal Failed")
-                        except Exception as e:
-                            error_messages.append(
-                                f"Failed to withdraw {losing_price} {currency_name} from {user.mention}: {e!s}"
-                            )
-                            failed_players.append(f"{player_label} - Withdrawal Failed")
-                    else:
-                        failed_players.append(player_label)
-                    try:
-                        dm_embed = discord.Embed(
-                            title="💀 You were Eliminated.",
-                            description=(
-                                "Your shape broke during the challenge."
-                                + (
-                                    f"\n\nYou lost **{humanize_number(losing_price)} {currency_name}**."
-                                    if losing_price > 0
-                                    else ""
-                                )
-                            ),
-                            color=discord.Color.red(),
-                        )
-                        dm_embed.set_footer(text=f"Game was held in {ctx.guild.name}")
-                        await user.send(embed=dm_embed)
-                    except (discord.HTTPException, discord.Forbidden):
-                        log.error(f"Could not send DM to {user} about game results.")
+        for num, data in list(game_state.players.items()):
+            outcome = await asyncio.shield(
+                self._settle_player(ctx.guild, num, data, shape_odds, winning_price, currency_name)
+            )
+            (passed_players if outcome["passed"] else failed_players).append(outcome["label"])
+            if outcome["error"]:
+                error_messages.append(outcome["error"])
+            if outcome["user_id"] is not None:
+                notices.append(outcome)
 
         passed_content = (
             "Passed Players:\n" + "\n".join(passed_players)
@@ -293,11 +363,12 @@ class HoneyCombs(commands.Cog):
             )
         embed.set_footer(text="Thank you for playing!")
         file = discord.File(BytesIO(full_content.encode()), filename="honeycombs_results.txt")
-        await ctx.send(embed=embed, file=file)
+        await channel.send(embed=embed, file=file)
 
-        game_state.players.clear()
-        game_state.active = False
-        self._game_tasks.pop(ctx.guild.id, None)
+        if guild_config.get("dm_results", True) and notices:
+            task = asyncio.create_task(self._send_dms(ctx.guild, notices, currency_name))
+            self._dm_tasks.add(task)
+            task.add_done_callback(self._dm_tasks.discard)
 
     @commands.guild_only()
     @commands.hybrid_command()
@@ -329,44 +400,72 @@ class HoneyCombs(commands.Cog):
                 )
 
             game_state.active = True
-        game_state.start_time = datetime.now(timezone.utc) + timedelta(minutes=2)
+            game_state.joining = True
+            game_state.players.clear()
+            game_state.winning_price = self.cache["global"]["winning_price"]
+            game_state.losing_price = self.cache["global"]["losing_price"]
+
+        game_state.start_time = datetime.now(timezone.utc) + timedelta(seconds=JOIN_WINDOW)
         end_time = int(game_state.start_time.timestamp())
         view = HoneycombView(self, ctx.guild)
 
-        winning_price = self.cache["global"]["winning_price"]
-        losing_price = self.cache["global"]["losing_price"]
-        total_price = (
-            humanize_number(winning_price + losing_price)
-            if (winning_price + losing_price) != 0
-            else "Free"
-        )
-        currency_name = await bank.get_currency_name(ctx.guild)
-        minimum_players = guild_config["minimum_players"]
-
-        await view.setup(total_price, currency_name, minimum_players, end_time)
-        message = await ctx.send(view=view)
+        try:
+            currency_name = await bank.get_currency_name(ctx.guild)
+            await view.setup(
+                guild_config,
+                game_state.winning_price,
+                game_state.losing_price,
+                currency_name,
+                end_time,
+            )
+            message = await ctx.send(view=view)
+        except Exception:
+            game_state.active = False
+            game_state.joining = False
+            raise
         view.message = message
-        task = self.bot.loop.create_task(self.wait_for_players(ctx, view))
+        task = asyncio.create_task(self.wait_for_players(ctx, view))
         self._game_tasks[ctx.guild.id] = task
 
     async def wait_for_players(self, ctx: commands.Context, view: HoneycombView):
-        guild_config = await self.get_guild_config(ctx.guild)
         game_state = self.get_game_state(ctx.guild)
-        minimum_players = guild_config["minimum_players"]
-        await asyncio.sleep(120)
+        try:
+            await asyncio.sleep(JOIN_WINDOW)
+            async with self.get_lock(ctx.guild):
+                game_state.joining = False
+            view.stop()
+            await view.on_timeout()
 
-        if len(game_state.players) < minimum_players:
-            await ctx.channel.send(
-                f"Not enough players entered the game ({len(game_state.players)}/{minimum_players}). Game has been canceled."
-            )
-            game_state.active = False
+            guild_config = await self.get_guild_config(ctx.guild)
+            minimum_players = guild_config["minimum_players"]
+            if len(game_state.players) < minimum_players:
+                await self.refund_players(ctx.guild)
+                refunded = (
+                    " Entry stakes have been refunded." if game_state.losing_price > 0 else ""
+                )
+                await ctx.channel.send(
+                    f"Not enough players entered the game ({len(game_state.players)}/{minimum_players}). Game has been canceled.{refunded}"
+                )
+                return
+
+            await self.run_game(ctx)
+        except asyncio.CancelledError:
+            view.stop()
+            await self.refund_players(ctx.guild)
+            raise
+        except Exception:
+            log.exception("Honeycombs game failed in guild %s.", ctx.guild.id)
+            view.stop()
+            await self.refund_players(ctx.guild)
+            with contextlib.suppress(discord.HTTPException):
+                await ctx.channel.send(
+                    "Something went wrong and the game was canceled. Any entry stakes that were not paid out have been refunded."
+                )
+        finally:
             game_state.players.clear()
+            game_state.active = False
+            game_state.joining = False
             self._game_tasks.pop(ctx.guild.id, None)
-            return
-
-        view.stop()
-        await view.on_timeout()
-        await self.run_game(ctx)
 
     @commands.group()
     @commands.guild_only()
@@ -400,6 +499,7 @@ class HoneyCombs(commands.Cog):
         Reset the game settings.
 
         Allow administrators to reset the game settings for the server in case of any issues or to start fresh again.
+        Entry stakes of a running game are refunded.
         """
         game_state = self.get_game_state(ctx.guild)
         if not game_state.players and not game_state.active:
@@ -409,22 +509,15 @@ class HoneyCombs(commands.Cog):
         await ctx.send("Are you sure you want to reset the game settings?", view=view)
         await view.wait()
         if view.result:
-            task = self._game_tasks.pop(ctx.guild.id, None)
+            task = self._game_tasks.get(ctx.guild.id)
             if task:
                 task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+            await self.refund_players(ctx.guild)
             game_state.players.clear()
             game_state.active = False
-            default_guild = {
-                "players": {},
-                "game_active": False,
-                "default_start_image": None,
-                "shapes": ["circle⭕️", "triangle△", "star⭐️", "umbrella☂️"],
-                "shape_odds": DEFAULT_SHAPE_ODDS,
-                "mod_only_command": False,
-                "minimum_players": 2,
-                "default_minutes": 10,
-            }
-            self.cache["guilds"][ctx.guild.id] = default_guild
+            game_state.joining = False
+            self.cache["guilds"][ctx.guild.id] = copy.deepcopy(DEFAULT_GUILD)
             await self.config.guild(ctx.guild).clear()
             await ctx.send("Game settings have been reset.")
         else:
@@ -439,6 +532,7 @@ class HoneyCombs(commands.Cog):
         The start image is the image that will be shown when the game starts.
         You can set the image by providing a URL or by attaching an image/gif to the command.
         Only JPG / JPEG / PNG / GIF / WEBP format is supported.
+        Discord attachment links expire after a while, so use a permanent URL for a lasting image.
         """
         await ctx.typing()
         if len(ctx.message.attachments) > 0:
@@ -450,15 +544,15 @@ class HoneyCombs(commands.Cog):
             async with self.session.get(image_url, timeout=aiohttp.ClientTimeout(total=10)) as r:
                 if r.status != 200:
                     return await ctx.send("Failed to set the start image. URL is invalid.")
-                data = await r.read()
+                data = await r.content.read(64)
         except aiohttp.ClientError:
             return await ctx.send("Failed to set the start image. Client error.")
         except asyncio.TimeoutError:
             return await ctx.send("Failed to set the start image. Timeout error.")
 
-        if not data or not any(data.startswith(sig) for sig in MAGIC_BYTES):
+        if not data or not is_supported_image(data):
             return await ctx.send(
-                f"Failed to set the start image. Only {humanize_list(list(MAGIC_BYTES.values()))} format is supported."
+                f"Failed to set the start image. Only {humanize_list(IMAGE_FORMATS)} format is supported."
             )
 
         await self.update_guild_config(ctx.guild, "default_start_image", image_url)
@@ -485,6 +579,20 @@ class HoneyCombs(commands.Cog):
             state = not guild_config["mod_only_command"]
         await self.update_guild_config(ctx.guild, "mod_only_command", state)
         await ctx.send(f"Mod only command has been set to {state}.")
+
+    @commands.admin()
+    @honeycombset.command(name="dmresults")
+    async def dm_results(self, ctx: commands.Context, state: bool | None = None):
+        """
+        Set whether players get a DM with their result when a game ends.
+
+        The DMs are sent after the results are posted, one at a time.
+        """
+        if state is None:
+            guild_config = await self.get_guild_config(ctx.guild)
+            state = not guild_config["dm_results"]
+        await self.update_guild_config(ctx.guild, "dm_results", state)
+        await ctx.send(f"DM results has been set to {state}.")
 
     @commands.admin()
     @honeycombset.command(name="endtime")
@@ -544,12 +652,12 @@ class HoneyCombs(commands.Cog):
     @commands.is_owner()
     @honeycombset.command(name="winningprice")
     async def winning_price(
-        self, ctx: commands.Context, amount: commands.Range[int, 0, 10000000000000000000]
+        self, ctx: commands.Context, amount: commands.Range[int, 0, MAX_BALANCE]
     ):
         """
         Set the winning price for the game.
 
-        Set the price to 0 to disable the winning price.
+        This is paid on top of the returned entry stake. Set the price to 0 to disable it.
         The default winning price is 100 credits.
         """
         currency_name = await bank.get_currency_name(ctx.guild)
@@ -561,12 +669,13 @@ class HoneyCombs(commands.Cog):
     @commands.is_owner()
     @honeycombset.command(name="losingprice")
     async def losing_price(
-        self, ctx: commands.Context, amount: commands.Range[int, 0, 10000000000000000000]
+        self, ctx: commands.Context, amount: commands.Range[int, 0, MAX_BALANCE]
     ):
         """
         Set the losing price for the game.
 
-        Set the price to 0 to disable the losing price.
+        This is the entry stake. It is taken when a player enters and returned if they pass.
+        Set the price to 0 to make the game free to enter.
         The default losing price is 100 credits.
         """
         currency_name = await bank.get_currency_name(ctx.guild)
@@ -602,6 +711,11 @@ class HoneyCombs(commands.Cog):
         embed.add_field(
             name="Mod Only Command",
             value=guild_config.get("mod_only_command", False),
+            inline=False,
+        )
+        embed.add_field(
+            name="DM Results",
+            value=guild_config.get("dm_results", True),
             inline=False,
         )
         embed.add_field(

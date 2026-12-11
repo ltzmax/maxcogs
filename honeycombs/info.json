@@ -18,7 +18,7 @@
         "attach_files"
     ],
     "required_privileged_intents": {
-        "members": "Needed to look up players when a game ends so winners are paid and eliminated players are charged."
+        "members": "Needed to look up players when a game ends so passing players can be paid and refunded and results can be sent."
     },
     "optional_privileged_intents": {},
     "requirements": [],
@@ -27,6 +27,6 @@
         10,
         0
     ],
-    "end_user_data_statement": "This cog saves Discord user IDs to add you to the games you participate in, but these IDs are deleted once the game concludes. It does not store any End User Data.",
+    "end_user_data_statement": "This cog keeps Discord user IDs in memory only while a game is running, to track who joined. They are never saved to disk and are discarded when the game ends. It does not persistently store any End User Data.",
     "type": "COG"
 }
