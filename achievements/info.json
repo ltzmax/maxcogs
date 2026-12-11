@@ -21,7 +21,7 @@
     },
     "optional_privileged_intents": {},
     "required_cogs": {
-        "levelup": "https://github.com/vertyco/vrt-cogs"
+        "Levelup": "https://github.com/vertyco/vrt-cogs"
     },
     "requirements": [
         "git+https://github.com/ltzmax/maxcogs-utils.git"

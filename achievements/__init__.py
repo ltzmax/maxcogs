@@ -28,4 +28,8 @@ from .achievements import Achievements
 
 
 async def setup(bot: Red) -> None:
+    if not bot.get_cog("LevelUP"):
+        raise errors.CogLoadError(
+            "You also need to have the LevelUp cog from [vrt-cogs](<https://github.com/vertyco/vrt-cogs>) installed and loaded."
+        )
     await bot.add_cog(Achievements(bot))
