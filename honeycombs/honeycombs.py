@@ -151,7 +151,7 @@ class HoneyCombs(commands.Cog):
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
-        for guild_id, game_state in self.game_states.items():
+        for game_state in self.game_states.values():
             if game_state.players:
                 await self.refund_players(game_state.guild)
                 game_state.players.clear()
