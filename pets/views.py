@@ -213,7 +213,10 @@ class PetView(_OwnedView):
             _button("Grocery", self._grocery, emoji="🛒"),
             _button("Refresh", self._refresh, emoji="🔄"),
         ]
-        rows = [care + menus] if len(care) + len(menus) <= 5 else [care, menus]
+        if len(care) + len(menus) <= 5:
+            rows = [care + menus]
+        else:
+            rows = [care[i : i + 5] for i in range(0, len(care), 5)] + [menus]
         for buttons in rows:
             row = discord.ui.ActionRow()
             for button in buttons:
