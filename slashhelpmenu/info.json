@@ -3,7 +3,7 @@
         "max"
     ],
     "name": "SlashHelpMenu",
-    "install_msg": "Thanks for installing.\nYou will need to enable the cog via `[p]slash enable`. you can also enable ephemeral messages with `[p]slashhelpset toggle`.\nIf you enjoy my work, you can donate at [buymeacoffee](<https://buymeacoffee.com/ltzmax>)",
+    "install_msg": "Thanks for installing.\nEnable the command with `[p]slash enable help`, then run `[p]slash sync` so the command mentions become clickable. You can also make the menu ephemeral with `[p]slashhelpset toggle True`.\nIf you enjoy my work, you can donate at [buymeacoffee](<https://buymeacoffee.com/ltzmax>)",
     "description": "Slash Help Menu Cog that provides a help menu for slash commands only.",
     "short": "Slash Help Menu Cog that provides a help menu for slash commands only.",
     "hidden": false,
@@ -13,15 +13,15 @@
         "help menu",
         "utility"
     ],
-    "permissions": [
-        "embed_links"
+    "permissions": [],
+    "requirements": [
+        "git+https://github.com/ltzmax/maxcogs-utils.git"
     ],
-    "requirements": [],
     "required_privileged_intents": {},
     "optional_privileged_intents": {},
     "min_python_version": [
         3,
-        10,
+        11,
         0
     ],
     "end_user_data_statement": "This cog does not store any End User Data.",

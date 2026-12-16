@@ -23,6 +23,7 @@ SOFTWARE.
 """
 
 from collections import defaultdict
+from dataclasses import dataclass, field
 
 import discord
 from redbot.core import app_commands, commands
@@ -35,50 +36,47 @@ _DESCRIPTION = (
     "~~Strikethrough~~ indicates missing permissions.\n"
     "Note: not all permission requirements can be detected."
 )
-_BASE_CHAR_COUNT = len(_TITLE) + len(_DESCRIPTION)
+HEADER = f"## {_TITLE}\n{_DESCRIPTION}"
 
 
-def new_embed(color: discord.Color) -> discord.Embed:
-    """Return a fresh help embed with the standard title and description."""
-    return discord.Embed(
-        title=_TITLE,
-        color=color,
-        description=_DESCRIPTION,
-    )
+def _cog_of(cmd) -> commands.Cog | None:
+    return getattr(cmd, "binding", None) or getattr(cmd, "cog", None)
 
 
-def collect_commands(
-    commands_list: list,
-) -> defaultdict:
+def collect_commands(commands_list: list) -> defaultdict:
     """
     Recursively walk the app command tree and bucket every non-context-menu
     command under its cog name.
     """
     cog_commands: defaultdict = defaultdict(list)
+    seen: set[str] = set()
 
-    def process(cmd, group_prefix="", parent_cog_name=None):
-        if cmd.name == "help" and not group_prefix:
-            return
+    def process(cmd, group_prefix: str = "", parent_cog_name: str | None = None) -> None:
         if isinstance(cmd, app_commands.ContextMenu):
             return
+        if cmd.name == "help" and not group_prefix:
+            return
 
-        cog_name = parent_cog_name or "Uncategorized"
-        if hasattr(cmd, "binding") and cmd.binding is not None:
-            cog_name = getattr(cmd.binding, "qualified_name", cmd.binding.__class__.__name__)
-        elif hasattr(cmd, "cog") and cmd.cog is not None:
-            cog_name = getattr(cmd.cog, "qualified_name", cmd.cog.__class__.__name__)
-        elif hasattr(cmd, "module") and cmd.module:
+        cog = _cog_of(cmd)
+        if cog is not None:
+            cog_name = getattr(cog, "qualified_name", type(cog).__name__)
+        elif parent_cog_name:
+            cog_name = parent_cog_name
+        elif getattr(cmd, "module", None):
             cog_name = cmd.module.split(".")[-1].replace("cog", "").title()
+        else:
+            cog_name = "Uncategorized"
 
-        display_name = f"{group_prefix} {cmd.name}".strip() if group_prefix else cmd.name
+        display_name = f"{group_prefix} {cmd.name}".strip()
 
         if isinstance(cmd, app_commands.Group):
-            if cmd.description and not cmd.commands:
-                cog_commands[cog_name].append((display_name, cmd))
             for subcmd in cmd.commands:
-                process(subcmd, group_prefix=display_name, parent_cog_name=cog_name)
-        else:
-            cog_commands[cog_name].append((display_name, cmd))
+                process(subcmd, display_name, cog_name)
+            return
+        if display_name in seen:
+            return
+        seen.add(display_name)
+        cog_commands[cog_name].append((display_name, cmd))
 
     for cmd in commands_list:
         process(cmd)
@@ -86,72 +84,71 @@ def collect_commands(
     return cog_commands
 
 
-async def can_use(
-    bot: Red,
-    interaction: discord.Interaction,
-    cmd,
-) -> bool:
-    """
-    Check whether the invoking user can use a command, combining Red's permission
-    system with Discord's default_permissions.
-    """
-    if interaction.guild is None or not isinstance(interaction.user, discord.Member):
-        return True
-    if await bot.is_owner(interaction.user):
-        return True
-    if not await bot.allowed_by_whitelist_blacklist(who=interaction.user):
-        return False
+@dataclass(slots=True)
+class MentionBuilder:
+    """Builds command mentions for one /help request, doing the shared checks only once."""
 
-    cog: commands.Cog | None = None
-    if hasattr(cmd, "binding") and cmd.binding is not None:
-        cog = cmd.binding
-    elif hasattr(cmd, "cog") and cmd.cog is not None:
-        cog = cmd.cog
+    bot: Red
+    interaction: discord.Interaction
+    bypass: bool = False
+    blocked: bool = False
+    _ids: dict[str, int | None] = field(default_factory=dict)
+    _disabled: dict[str, bool] = field(default_factory=dict)
 
-    if cog is not None and await bot.cog_disabled_in_guild(cog, interaction.guild):
-        return False
+    @classmethod
+    async def create(cls, bot: Red, interaction: discord.Interaction) -> "MentionBuilder":
+        self = cls(bot, interaction)
+        user = interaction.user
+        if (
+            interaction.guild is None
+            or not isinstance(user, discord.Member)
+            or await bot.is_owner(user)
+        ):
+            self.bypass = True
+        elif not await bot.allowed_by_whitelist_blacklist(who=user):
+            self.blocked = True
+        return self
 
-    default_perms: discord.Permissions | None = None
-    current = cmd
-    while current is not None:
-        default_perms = getattr(current, "default_permissions", None)
-        if default_perms is not None:
-            break
-        current = getattr(current, "parent", None)
+    async def _command_id(self, base: str) -> int | None:
+        if base not in self._ids:
+            self._ids[base] = await self.bot.get_app_command_id(base)
+        return self._ids[base]
 
-    if default_perms is None:
-        return True
-    if not interaction.guild.me.guild_permissions.is_superset(default_perms):
-        return False
-    if interaction.user.guild_permissions.administrator:
-        return True
-    return interaction.user.guild_permissions.is_superset(default_perms)
+    async def _cog_disabled(self, cog: commands.Cog) -> bool:
+        name = cog.qualified_name
+        if name not in self._disabled:
+            self._disabled[name] = await self.bot.cog_disabled_in_guild(
+                cog, self.interaction.guild
+            )
+        return self._disabled[name]
 
+    async def can_use(self, cmd) -> bool:
+        """Combine Red's permission system with Discord's default_permissions."""
+        if self.bypass:
+            return True
+        if self.blocked:
+            return False
+        cog = _cog_of(cmd)
+        if cog is not None and await self._cog_disabled(cog):
+            return False
 
-async def build_mention(
-    bot: Red,
-    interaction: discord.Interaction,
-    display_name: str,
-    cmd,
-) -> str:
-    """
-    Return a properly formatted mention string for a command.
+        default_perms: discord.Permissions | None = None
+        current = cmd
+        while current is not None and default_perms is None:
+            default_perms = getattr(current, "default_permissions", None)
+            current = getattr(current, "parent", None)
 
-    For subcommands (e.g. "tag list"), the parent command's ID is used so that
-    the mention renders as </tag list:parent_id> rather than falling back to
-    plain text. The result is wrapped in strikethrough if the user lacks
-    permission to run the command.
-    """
-    top_level_name = display_name.split()[0]
-    mention = await bot.get_app_command_mention(top_level_name)
+        if default_perms is None:
+            return True
+        return self.interaction.permissions.is_superset(default_perms)
 
-    if mention and " " in display_name:
-        cmd_id = mention.split(":")[-1].rstrip(">")
-        mention = f"</{display_name}:{cmd_id}>"
-    elif not mention:
-        mention = f"`/{display_name}`"
-
-    if not await can_use(bot, interaction, cmd):
-        mention = f"~~{mention}~~"
-
-    return mention
+    async def mention(self, display_name: str, cmd) -> str:
+        """
+        Return a clickable mention, or plain text when Red does not know the
+        command's ID yet. Struck through when the user cannot run it.
+        """
+        command_id = await self._command_id(display_name.split()[0])
+        text = f"</{display_name}:{command_id}>" if command_id else f"`/{display_name}`"
+        if not await self.can_use(cmd):
+            text = f"~~{text}~~"
+        return text
