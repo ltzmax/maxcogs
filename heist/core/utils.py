@@ -24,10 +24,60 @@ SOFTWARE.
 
 import datetime
 
+from . import themed
+
 
 def fmt(s: str) -> str:
     """Quick helper for underscore, space + title case"""
     return s.replace("_", " ").title()
+
+
+def tool_applies(data: dict, heist_type: str) -> bool:
+    return data.get("for_heist") in (heist_type, "any")
+
+
+def item_summary(name: str) -> str:
+    _emoji, data = ITEMS.get(name, ("❓", {}))
+    kind = data.get("type")
+    if kind == "shield":
+        return f"Cuts losses by {data['reduction'] * 100:.0f}%"
+    if kind == "tool":
+        target = "any heist" if data.get("for_heist") == "any" else fmt(data.get("for_heist", ""))
+        return f"+{data['boost'] * 100:.0f}% success on {target}"
+    if kind == "consumable":
+        parts = []
+        if "success_boost" in data:
+            parts.append(f"+{data['success_boost'] * 100:.0f}% success")
+        if "police_cut" in data:
+            parts.append(f"-{data['police_cut'] * 100:.0f}% police chance")
+        if "jail_cut" in data:
+            parts.append(f"-{data['jail_cut'] * 100:.0f}% jail time and bail")
+        return ", ".join(parts)
+    if kind in ("loot", "material"):
+        return f"Sells for {data['min_sell']:,}-{data['max_sell']:,}"
+    return ""
+
+
+def spend(inventory: dict, equipped: dict, slot: str, name: str) -> None:
+    inventory[name] = max(0, inventory.get(name, 0) - 1)
+    if inventory[name] == 0:
+        inventory.pop(name, None)
+        equipped[slot] = None
+
+
+def confiscate_on_arrest(inventory: dict, equipped: dict) -> list[str]:
+    seized: list[str] = []
+    shield = equipped.get("shield")
+    if shield and inventory.get(shield, 0) > 0 and "bm_cost" not in ITEMS[shield][1]:
+        spend(inventory, equipped, "shield", shield)
+        seized.append(fmt(shield))
+    for name in [k for k in inventory if "bm_cost" in ITEMS.get(k, (None, {}))[1]]:
+        qty = inventory.pop(name)
+        seized.append(f"{qty}× {fmt(name)}" if qty > 1 else fmt(name))
+        for slot, worn in equipped.items():
+            if worn == name:
+                equipped[slot] = None
+    return seized
 
 
 ITEMS: dict[str, tuple] = {
@@ -293,6 +343,52 @@ ITEMS: dict[str, tuple] = {
     "stock_data": (
         "📊",
         {"type": "loot", "min_sell": 10000, "max_sell": 50000},
+    ),
+    "burner_phone": (
+        "📱",
+        {"type": "consumable", "success_boost": 0.10, "bm_cost": 2500, "rarity": "common"},
+    ),
+    "adrenaline_shot": (
+        "💉",
+        {"type": "consumable", "success_boost": 0.15, "bm_cost": 4500, "rarity": "common"},
+    ),
+    "scanner_jammer": (
+        "📡",
+        {"type": "consumable", "police_cut": 0.5, "bm_cost": 7000, "rarity": "rare"},
+    ),
+    "forged_papers": (
+        "📜",
+        {"type": "consumable", "jail_cut": 0.5, "bm_cost": 5500, "rarity": "rare"},
+    ),
+    "kevlar_vest": (
+        "🦺",
+        {"type": "shield", "reduction": 0.20, "bm_cost": 16000, "rarity": "common"},
+    ),
+    "ghost_cloak": (
+        "🥷",
+        {"type": "shield", "reduction": 0.35, "bm_cost": 38000, "rarity": "rare"},
+    ),
+    "master_key": (
+        "🗝️",
+        {"type": "tool", "boost": 0.18, "for_heist": "any", "bm_cost": 7500, "rarity": "common"},
+    ),
+    "insider_tip": (
+        "🕵️",
+        {"type": "tool", "boost": 0.25, "for_heist": "any", "bm_cost": 14000, "rarity": "rare"},
+    ),
+    "ghost_kit": (
+        "🧿",
+        {
+            "type": "tool",
+            "boost": 0.32,
+            "for_heist": "any",
+            "bm_cost": 30000,
+            "rarity": "legendary",
+        },
+    ),
+    "vault_phantom": (
+        "👻",
+        {"type": "shield", "reduction": 0.60, "bm_cost": 85000, "rarity": "legendary"},
     ),
 }
 
@@ -777,6 +873,23 @@ HEISTS: dict[str, dict] = {
         "material_drop_chance": 0.35,
         "xp_reward": 85,
     },
+    "tax_office": {
+        "emoji": "🏛️",
+        "risk": 0.3,
+        "treasury": True,
+        "min_reward": 20,
+        "max_reward": 45,
+        "cooldown": datetime.timedelta(hours=5),
+        "min_success": 8,
+        "max_success": 32,
+        "duration": datetime.timedelta(minutes=15),
+        "min_loss": 20000,
+        "max_loss": 90000,
+        "police_chance": 0.4,
+        "jail_time": datetime.timedelta(hours=12),
+        "material_drop_chance": 0.4,
+        "xp_reward": 120,
+    },
     "gold_reserve": {
         "emoji": "🪙",
         "risk": 0.22,
@@ -829,3 +942,81 @@ HEISTS: dict[str, dict] = {
         "material_tiers": ["rare_alloy", "classified_docs", "military_grade_alloy"],
     },
 }
+
+
+HEIST_CATEGORIES: dict[str, tuple[str, str, list[str]]] = {
+    "street": (
+        "Street",
+        "🌆",
+        [
+            "pocket_steal",
+            "vending_machine",
+            "parking_meter",
+            "food_truck",
+            "street_bike",
+            "street_motorcycle",
+            "street_car",
+        ],
+    ),
+    "local": (
+        "Local",
+        "🏪",
+        ["atm_smash", "store_robbery", "jewelry_store", "fight_club", "hospital_pharmacy"],
+    ),
+    "high": (
+        "High-End",
+        "💎",
+        ["art_gallery", "museum_relic", "luxury_yacht", "casino_vault", "stock_exchange"],
+    ),
+    "money": ("Big Money", "🏦", ["corporate", "bank", "tax_office"]),
+    "legend": (
+        "Legendary",
+        "👑",
+        ["elite", "gold_reserve", "military_depot", "space_agency"],
+    ),
+    "event": ("Event", "🎉", []),
+}
+
+HEIST_TIME: dict[str, str] = {
+    "pocket_steal": "night",
+    "vending_machine": "night",
+    "parking_meter": "night",
+    "food_truck": "night",
+    "street_bike": "night",
+    "street_motorcycle": "night",
+    "street_car": "night",
+    "atm_smash": "night",
+    "store_robbery": "night",
+    "jewelry_store": "night",
+    "fight_club": "night",
+    "hospital_pharmacy": "night",
+    "art_gallery": "night",
+    "museum_relic": "night",
+    "luxury_yacht": "night",
+    "casino_vault": "night",
+    "stock_exchange": "day",
+    "corporate": "day",
+    "bank": "day",
+    "tax_office": "day",
+    "gold_reserve": "day",
+    "elite": "any",
+    "military_depot": "any",
+    "space_agency": "any",
+    "crew_robbery": "any",
+}
+
+themed.register(HEISTS, ITEMS, HEIST_TIME)
+HEIST_CATEGORIES["event"] = ("Event", "🎉", themed.heist_keys())
+
+UNLOCK_LEVELS = {"street": 1, "local": 5, "high": 15, "money": 30, "legend": 50, "event": 5}
+CREW_UNLOCK_LEVEL = 10
+
+
+def default_unlock(heist_type: str) -> int:
+    if HEISTS.get(heist_type, {}).get("crew_size"):
+        return CREW_UNLOCK_LEVEL
+    for key, (_, _, names) in HEIST_CATEGORIES.items():
+        if heist_type in names:
+            return UNLOCK_LEVELS.get(key, 1)
+    return 1
+# yes this file is long. alot existed from before on the old cog, so just got a bit longer.

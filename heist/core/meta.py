@@ -8,6 +8,7 @@ _PARAM_META = {
     "cooldown": ("Cooldown", "seconds"),
     "duration": ("Duration", "seconds"),
     "jail_time": ("Jail Time", "seconds"),
+    "min_level": ("Unlock Level", "1–120"),
 }
 _FLAVOUR_SUCCESS = [
     "You moved like a ghost - in and out before anyone noticed.",

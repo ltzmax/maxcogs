@@ -28,7 +28,11 @@ from red_commons.logging import getLogger
 log = getLogger("red.cogs.heist.leveling")
 
 MAX_LEVEL = 120
-BASE_XP_REWARD = 212
+BASE_XP_REWARD = 160
+XP_SCALING = 0.75
+XP_SUCCESS = 1.0
+XP_FAIL = 0.25
+XP_CAUGHT = 0.1
 _WOW_XP_TABLE = [
     400,
     900,
@@ -171,8 +175,8 @@ async def award_xp(
 ) -> tuple[int, int, int]:
     """Award XP for a heist outcome. Returns (old_level, new_level, xp_gained).
 
-    - Caught: 0 XP
-    - Fail: 20% of base XP
+    - Caught: 10% of base XP
+    - Fail: 25% of base XP
     - Success: full base XP
 
     Every heist type awards the same flat BASE_XP_REWARD, which then scales
@@ -193,16 +197,16 @@ async def award_xp(
     old_xp = await cog.config.user(member).xp()
     old_level = await cog.config.user(member).level()
 
-    if caught:
-        return old_level, old_level, 0
-
-    level_multiplier = _level_up_cost(old_level) / _level_up_cost(1)
+    level_multiplier = (_level_up_cost(old_level) / _level_up_cost(1)) ** XP_SCALING
     scaled_base_xp = max(1, round(BASE_XP_REWARD * level_multiplier))
 
-    xp_gained = scaled_base_xp if success else max(1, int(scaled_base_xp * 0.20))
+    if success:
+        xp_gained = round(scaled_base_xp * XP_SUCCESS)
+    else:
+        xp_gained = max(1, int(scaled_base_xp * (XP_CAUGHT if caught else XP_FAIL)))
     new_xp = old_xp + xp_gained
 
-    # Ratchet forward from the stored level only — never recompute from
+    # Ratchet forward from the stored level only, never recompute from
     # scratch, so a future curve change can't demote anyone.
     new_level = old_level
     while new_level < MAX_LEVEL and new_xp >= XP_TABLE[new_level]:

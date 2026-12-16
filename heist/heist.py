@@ -24,6 +24,8 @@ SOFTWARE.
 
 import asyncio
 import datetime
+import random
+from collections import defaultdict
 from typing import Final
 
 import discord
@@ -32,27 +34,37 @@ from redbot.core import Config, bank, commands
 
 from .commands.owner_commands import OwnerCommands
 from .commands.user_commands import UserCommands
-from .handlers import resolve_heist, schedule_resolve
-from .leveling import get_level
-from .utils import HEISTS, ITEMS
+from .core import trips
+from .core.handlers import (
+    resolve_crew_heist,
+    resolve_heist,
+    schedule_crew_resolve,
+    schedule_resolve,
+)
+from .core.utils import HEISTS, ITEMS, default_unlock, tool_applies
+from .systems import achievements, city, ranked, seasonal, travel, treasury
+from .systems.leveling import get_level
 from .views import ConfirmLayoutView
 
 
 log = getLogger("red.cogs.heist")
 
+CITY_LOOP_SECONDS = 300
+EVENT_CHANCE = 0.03
 
-def _simple_view(text: str) -> discord.ui.LayoutView:
+
+def _simple_view(text: str, colour: discord.Colour | None = None) -> discord.ui.LayoutView:
     v = discord.ui.LayoutView(timeout=None)
-    v.add_item(discord.ui.Container(discord.ui.TextDisplay(text)))
+    v.add_item(discord.ui.Container(discord.ui.TextDisplay(text), accent_colour=colour))
     return v
 
 
 class Heist(UserCommands, OwnerCommands, commands.Cog):
     """A game where players commit heists to steal valuable items or currency, using tools to boost success and shields to reduce losses, with a risk of getting caught by police!"""
 
-    __version__: Final[str] = "2.0.0"
+    __version__: Final[str] = "3.0.0"
     __author__: Final[str] = "MAX"
-    __docs__: Final[str] = "https://github.com/ltzmax/maxcogs/blob/master/docs/Heist.md"
+    __docs__: Final[str] = "https://heist.maxapp.tv/"
 
     def __init__(self, bot):
         self.bot = bot
@@ -67,6 +79,13 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
             "jail": None,
             "equipped": {"shield": None, "tool": None, "consumable": None},
             "heat": 0,
+            "ach": {},
+            "city": travel.DEFAULT_CITY,
+            "travel": None,
+            "car_risk": 0,
+            "visited": [travel.DEFAULT_CITY],
+            "timezone": None,
+            "ach_stats": {},
             "material_heat": 0,
             "heat_last_set": None,
             "stats": {
@@ -76,6 +95,10 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
             },
             "xp": 0,
             "level": 1,
+            "rating": 0,
+            "best_rating": 0,
+            "streak": 0,
+            "pending_rewards": 0,
         }
         default_global = {
             "heist_settings": {
@@ -97,10 +120,34 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
             },
             "event_multiplier": 1,
             "event_ends_at": None,
+            "night_start": 22,
+            "night_end": 5,
+            "timezone": "UTC",
+            "city_event": None,
+            "season": 1,
+            "season_ends_at": None,
+            "season_days": 28,
+            "last_season": {},
+            "season_names": {},
+            "level_locks": True,
+            "themes": {},
+            "themes_seen": [],
+            "rank_rewards": list(ranked.DEFAULT_TIER_REWARDS),
+            "top_bonus": list(ranked.DEFAULT_TOP_BONUS),
+            "soft_reset": ranked.DEFAULT_SOFT_RESET,
+            "bm_cities": {},
         }
+        default_guild = {"alert_channel": None, "treasury": 0, "city_treasury": {}}
         self.config.register_user(**default_user)
         self.config.register_global(**default_global)
+        self.config.register_guild(**default_guild)
         self.pending_tasks = {}
+        self.trip_tasks = {}
+        self._trip_locks = defaultdict(asyncio.Lock)
+        self._bm_lock = asyncio.Lock()
+        self._loop_task: asyncio.Task | None = None
+        self._recover_task: asyncio.Task | None = None
+        self._trip_task: asyncio.Task | None = None
 
     def format_help_for_context(self, ctx: commands.Context) -> str:
         """Thanks Sinbad!"""
@@ -125,9 +172,8 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
         equipped_tool = equipped["tool"]
         if equipped_tool:
             inventory = await self.config.user(user).inventory()
-            if (
-                inventory.get(equipped_tool, 0) > 0
-                and ITEMS[equipped_tool][1].get("for_heist") == heist_type
+            if inventory.get(equipped_tool, 0) > 0 and tool_applies(
+                ITEMS[equipped_tool][1], heist_type
             ):
                 return equipped_tool, ITEMS[equipped_tool][1]["boost"]
         return None, 0.0
@@ -192,6 +238,7 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
 
     async def check_debt(self, ctx: commands.Context) -> bool:
         """Check if user has debt and prompt for payment."""
+        colour = await ctx.embed_colour()
         debt = await self.config.user(ctx.author).debt()
         if debt <= 0:
             return True
@@ -204,13 +251,14 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
             f"Pay **{min(balance, debt):,} {currency_name}** now?"
         )
         view = ConfirmLayoutView(ctx.author, body, timeout=60)
+        view.set_colour(colour)
         view.message = await ctx.send(view=view)
         await view.wait()
         if view.confirmed is None:
-            await view.message.edit(view=_simple_view("Debt payment timed out."))
+            await view.message.edit(view=_simple_view("Debt payment timed out.", colour))
             return False
         if not view.confirmed:
-            await view.message.edit(view=_simple_view("Debt payment declined."))
+            await view.message.edit(view=_simple_view("Debt payment declined.", colour))
             return False
         pay_amount = min(balance, debt)
         await bank.withdraw_credits(ctx.author, pay_amount)
@@ -219,13 +267,15 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
         await view.message.edit(
             view=_simple_view(
                 f"Paid **{pay_amount:,}** {currency_name} towards your debt. "
-                f"(**{remaining_debt:,}** {currency_name} remaining.)"
+                f"(**{remaining_debt:,}** {currency_name} remaining.)",
+                colour,
             )
         )
         return remaining_debt == 0
 
     async def check_jail(self, ctx: commands.Context, jailed_user: discord.Member) -> bool:
         """Check if a user is in jail and prompt for bailout."""
+        colour = await ctx.embed_colour()
         if jailed_user.bot:
             await ctx.send("Bots can't be in jail!")
             return False
@@ -248,32 +298,40 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
             f"Pay bail now?"
         )
         view = ConfirmLayoutView(ctx.author, body, timeout=60)
+        view.set_colour(colour)
         view.message = await ctx.send(view=view)
         await view.wait()
         if view.confirmed is None:
-            await view.message.edit(view=_simple_view("Bailout timed out."))
+            await view.message.edit(view=_simple_view("Bailout timed out.", colour))
             return False
         if not view.confirmed:
-            await view.message.edit(view=_simple_view("Bailout declined."))
+            await view.message.edit(view=_simple_view("Bailout declined.", colour))
             return False
         if balance < total_bail:
             await view.message.edit(
                 view=_simple_view(
                     f"You need **{total_bail:,}** {currency_name} to bail out "
                     f"{'yourself' if is_self else jailed_user.display_name}, "
-                    f"but you only have **{balance:,}**."
+                    f"but you only have **{balance:,}**.",
+                    colour,
                 )
             )
             return False
         await bank.withdraw_credits(ctx.author, total_bail)
+        await treasury.add(self, ctx.guild, tax, await travel.location(self, jailed_user))
         await self.config.user(jailed_user).jail.clear()
         await self.config.user(jailed_user).heat.set(0)
         await self.config.user(jailed_user).material_heat.set(0)
+        await achievements.bump(self, ctx.author, bailouts=1)
         await view.message.edit(
             view=_simple_view(
                 f"{ctx.author.mention} paid **{total_bail:,}** {currency_name} - "
-                f"{'you are' if is_self else f'{jailed_user.display_name} is'} free!"
+                f"{'you are' if is_self else f'{jailed_user.display_name} is'} free!",
+                colour,
             )
+        )
+        await achievements.announce(
+            self, ctx.author, ctx.channel, await achievements.check(self, ctx.author)
         )
         return True
 
@@ -303,9 +361,12 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
             "min_loss": defaults.get("min_loss", 0),
             "max_loss": defaults.get("max_loss", 0),
             "police_chance": custom.get("police_chance", defaults.get("police_chance", 0.0)),
+            "treasury": defaults.get("treasury", False),
+            "theme": defaults.get("theme"),
             "material_drop_chance": defaults.get("material_drop_chance", 0.0),
             "material_tiers": defaults.get("material_tiers"),
             "xp_reward": defaults.get("xp_reward", 50),
+            "min_level": int(custom.get("min_level", default_unlock(heist_type))),
             "jail_time": datetime.timedelta(
                 seconds=custom.get(
                     "jail_time",
@@ -321,50 +382,151 @@ class Heist(UserCommands, OwnerCommands, commands.Cog):
         return int(custom.get("cost", default_cost))
 
     async def cog_load(self):
+        await self._backfill_levels()
+        await travel.migrate_names(self)
+        self._recover_task = asyncio.create_task(self._recover_heists())
+        self._loop_task = asyncio.create_task(self._city_loop())
+        self._trip_task = asyncio.create_task(self._recover_trips())
+
+    async def cog_unload(self):
+        for task in (self._loop_task, self._recover_task, self._trip_task):
+            if task:
+                task.cancel()
+        for task in list(self.pending_tasks.values()) + list(self.trip_tasks.values()):
+            task.cancel()
+        self.pending_tasks.clear()
+        self.trip_tasks.clear()
+
+    async def _backfill_levels(self):
         all_users = await self.config.all_users()
         for user_id, data in all_users.items():
-            # One-time backfill: players who have xp but no stored level yet
-            # (i.e. from before `level` was added to the schema) get their
-            # level computed once from their existing xp. After this, level
-            # only ever ratchets forward in award_xp, it's never
-            # recomputed from xp again, so later curve tuning can't demote
-            # anyone who's already leveled up.
             if "xp" in data and "level" not in data:
                 await self.config.user_from_id(user_id).level.set(get_level(data["xp"]))
 
-            active = data.get("active_heist")
-            if active:
-                now = datetime.datetime.now(datetime.timezone.utc).timestamp()
+    async def _recover_heists(self):
+        try:
+            await self.bot.wait_until_red_ready()
+            all_users = await self.config.all_users()
+            now = datetime.datetime.now(datetime.timezone.utc).timestamp()
+            crews: dict[tuple[int, float], list[int]] = {}
+            for user_id, data in all_users.items():
+                active = data.get("active_heist")
+                if not active or active.get("lobby"):
+                    if active and active.get("lobby"):
+                        await self.config.user_from_id(user_id).active_heist.clear()
+                    continue
+                channel = self.bot.get_channel(active.get("channel_id") or 0)
+                user = self.bot.get_user(user_id)
+                if not channel or not user:
+                    await self.config.user_from_id(user_id).active_heist.clear()
+                    log.warning("Could not recover heist for user %s", user_id)
+                    continue
+                if active["type"] == "crew_robbery":
+                    crews.setdefault((channel.id, active["end_time"]), []).append(user_id)
+                    continue
                 if now >= active["end_time"]:
-                    user = self.bot.get_user(user_id)
-                    if active.get("channel_id"):
-                        channel = self.bot.get_channel(active["channel_id"])
-                        if channel:
-                            if user:
-                                await resolve_heist(self, user, active["type"], channel)
-                            else:
-                                await self.config.user_from_id(user_id).active_heist.clear()
-                                log.warning(
-                                    "Could not resolve heist for uncached user %s on cog load",
-                                    user_id,
-                                )
-                else:
-                    remaining = active["end_time"] - now
-                    if active.get("channel_id"):
-                        channel = self.bot.get_channel(active["channel_id"])
-                        if channel:
-                            if user_id in self.pending_tasks:
-                                log.warning(
-                                    "Duplicate task for user %s on cog_load, cancelling old",
-                                    user_id,
-                                )
-                                self.pending_tasks[user_id].cancel()
-                            task = asyncio.create_task(
-                                schedule_resolve(self, user_id, remaining, active["type"], channel)
-                            )
-                            self.pending_tasks[user_id] = task
+                    await resolve_heist(self, user, active["type"], channel)
+                    continue
+                if user_id in self.pending_tasks:
+                    self.pending_tasks[user_id].cancel()
+                self.pending_tasks[user_id] = asyncio.create_task(
+                    schedule_resolve(
+                        self,
+                        user_id,
+                        active["end_time"] - now,
+                        active["type"],
+                        channel,
+                        incidents=False,
+                    )
+                )
+            for (channel_id, end_time), user_ids in crews.items():
+                channel = self.bot.get_channel(channel_id)
+                members = [m for m in (channel.guild.get_member(u) for u in user_ids) if m]
+                if not members:
+                    continue
+                if now >= end_time:
+                    await resolve_crew_heist(self, members, "crew_robbery", channel)
+                    continue
+                task = asyncio.create_task(
+                    schedule_crew_resolve(self, members, end_time - now, channel)
+                )
+                for member in members:
+                    self.pending_tasks[member.id] = task
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Heist recovery failed")
 
-    async def cog_unload(self):
-        for task in list(self.pending_tasks.values()):
-            task.cancel()
-        self.pending_tasks.clear()
+    async def _recover_trips(self):
+        try:
+            await self.bot.wait_until_red_ready()
+            now = datetime.datetime.now(datetime.timezone.utc).timestamp()
+            for user_id, data in (await self.config.all_users()).items():
+                trip = data.get("travel")
+                if not trip:
+                    continue
+                trips.schedule_arrival(
+                    self,
+                    user_id,
+                    trip["guild_id"],
+                    trip.get("channel_id"),
+                    max(0.0, trip["arrive_at"] - now),
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            log.exception("Trip recovery failed")
+
+    async def _announce_themes(self, state):
+        seen = set(await self.config.themes_seen())
+        now_keys = set(state.theme_keys)
+        if seen == now_keys:
+            return
+        await self.config.themes_seen.set(sorted(now_keys))
+        for key, ends_at in state.themes:
+            if key not in seen:
+                await self._announce(
+                    lambda colour, k=key, e=ends_at: seasonal.build_theme_view(k, e, colour)
+                )
+
+    async def unlock_level(self, heist_type: str) -> int:
+        if not await self.config.level_locks():
+            return 0
+        return (await self.get_heist_settings(heist_type))["min_level"]
+
+    async def _announce(self, builder):
+        for guild in self.bot.guilds:
+            channel_id = await self.config.guild(guild).alert_channel()
+            channel = guild.get_channel(channel_id) if channel_id else None
+            if channel is None:
+                continue
+            try:
+                await channel.send(view=builder(await self.bot.get_embed_colour(channel)))
+            except discord.HTTPException:
+                log.warning("Could not announce in %s", channel_id)
+
+    async def _city_loop(self):
+        try:
+            await self.bot.wait_until_red_ready()
+            while True:
+                try:
+                    summary = await ranked.maybe_end_season(self)
+                    if summary:
+                        await self._announce(
+                            lambda colour, s=summary: ranked.build_season_view(s, colour)
+                        )
+                    state = await city.get_state(self)
+                    await self._announce_themes(state)
+                    if state.event_key is None and random.random() < EVENT_CHANCE:
+                        key = city.pick_event()
+                        ends_at = await city.start_event(self, key, random.randint(30, 75))
+                        await self._announce(
+                            lambda colour, k=key, e=ends_at: city.build_event_view(k, e, colour)
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    log.exception("City loop iteration failed")
+                await asyncio.sleep(CITY_LOOP_SECONDS)
+        except asyncio.CancelledError:
+            raise

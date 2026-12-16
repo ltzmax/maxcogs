@@ -28,6 +28,8 @@ import datetime
 import discord
 from red_commons.logging import getLogger
 
+from ..core.tint import TintedView
+
 
 log = getLogger("red.cogs.heist.events")
 
@@ -140,7 +142,7 @@ class _StopEventBtn(discord.ui.Button):
             await self.event_view.message.edit(view=self.event_view)
 
 
-class EventView(discord.ui.LayoutView):
+class EventView(TintedView):
     """Owner panel for managing heist reward events."""
 
     def __init__(self, cog, ctx):
@@ -187,7 +189,7 @@ class EventView(discord.ui.LayoutView):
     @classmethod
     async def create(cls, cog, ctx) -> "EventView":
         view = cls.__new__(cls)
-        discord.ui.LayoutView.__init__(view, timeout=180)
+        TintedView.__init__(view, timeout=180)
         view.cog = cog
         view.ctx = ctx
         view.message = None
