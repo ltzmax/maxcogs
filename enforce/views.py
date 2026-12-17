@@ -22,9 +22,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+import contextlib
+
 import discord
 from red_commons.logging import getLogger
-from redbot.core import Config
 
 
 log = getLogger("red.maxcogs.enforce.views")
@@ -33,54 +34,46 @@ log = getLogger("red.maxcogs.enforce.views")
 class AcceptView(discord.ui.View):
     """Accept view with timeout"""
 
-    def __init__(self, config: Config, author: discord.User):
+    def __init__(self, cog, author: discord.abc.User):
         super().__init__(timeout=120)
-        self.config = config
+        self.cog = cog
         self.author = author
         self.original_message: discord.Message | None = None
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.author.id:
+            await interaction.response.send_message(
+                "This prompt isn't for you. Run a command to get your own.", ephemeral=True
+            )
+            return False
+        return True
 
     async def on_timeout(self) -> None:
         """Disable buttons when view times out"""
         for item in self.children:
-            item.disabled = True
-
+            if isinstance(item, discord.ui.Button):
+                item.disabled = True
         if self.original_message is None:
-            log.debug("on_timeout called but original_message is None - no edit possible")
             return
-
-        try:
+        with contextlib.suppress(discord.HTTPException):
             await self.original_message.edit(view=self)
-            log.debug("View timed out - buttons disabled on original message")
-        except (discord.NotFound, discord.HTTPException) as e:
-            log.info("Could not edit message on timeout: %s - %s", type(e).__name__, e)
 
     @discord.ui.button(label="Accept Terms", style=discord.ButtonStyle.green, emoji="✅")
     async def confirm(self, interaction: discord.Interaction, button: discord.ui.Button):
-        user = interaction.user
-        if user.id != self.author.id:
-            return await interaction.response.send_message(
-                "You are not the author of this command.", ephemeral=True
-            )
-
-        await self.config.user(user).accepted_tos.set(True)
-        await self.config.user(user).accepted_at.set(int(interaction.created_at.timestamp()))
-
+        await self.cog.mark_accepted(interaction.user, int(interaction.created_at.timestamp()))
         button.disabled = True
+        self.stop()
         accepted_embed = discord.Embed(
             title="Thank you!",
             description=(
                 "You have accepted the Terms of Service and Privacy Policy.\n"
-                "You may now use all commands."
+                "You may now use all commands. Run your command again."
             ),
             color=0xB1FF00,
         )
-
         try:
-            if self.original_message:
-                await self.original_message.edit(embed=accepted_embed, view=self)
-                await interaction.response.defer()
-            else:
-                await interaction.response.edit_message(embed=accepted_embed, view=self)
-        except (discord.NotFound, discord.HTTPException) as e:
-            log.info("Could not edit message on accept: %s - %s", type(e).__name__, e)
-            await interaction.response.send_message(embed=accepted_embed, ephemeral=True)
+            await interaction.response.edit_message(embed=accepted_embed, view=self)
+        except discord.HTTPException as e:
+            log.info("Could not edit message on accept: %s", e)
+            if not interaction.response.is_done():
+                await interaction.response.send_message(embed=accepted_embed, ephemeral=True)
