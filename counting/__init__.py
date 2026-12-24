@@ -1,5 +1,5 @@
-from redbot.core.errors import CogLoadError
 from redbot.core.bot import Red
+from redbot.core.errors import CogLoadError
 
 from .counting import Counting
 
