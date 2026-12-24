@@ -45,6 +45,8 @@ To install any cog you want:
     - A cog to display historical events for the current day in your timezone.
 - HonyComps
     - Play Honeycombs.
+- ImgWelcome
+    - Welcome and goodbye cards with the member's banner, avatar and a colour ring.
 - Lockdown
     - Let moderators lockdown a channel to prevent messages from being sent.
 - MessageGuard

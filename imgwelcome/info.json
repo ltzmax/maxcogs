@@ -1,0 +1,37 @@
+{
+    "author": [
+        "max"
+    ],
+    "name": "ImgWelcome",
+    "install_msg": "Thanks for installing. Set it up with `[p]imgwelcome channel join #channel` and `[p]imgwelcome toggle join`, then preview with `[p]imgwelcome test`.\nIf you enjoy my work, you can donate at [buymeacoffee](<https://buymeacoffee.com/ltzmax>)",
+    "description": "Welcome and goodbye image cards using the member's banner and avatar, with an RGB, random or custom colour ring, 8 fonts, custom text and Components V2 support.",
+    "short": "Welcome and goodbye image cards using the member's banner and avatar, with an RGB, random or custom colour ring, 8 fonts, custom text and Components V2 support",
+    "hidden": false,
+    "min_bot_version": "3.5.25",
+    "tags": [
+        "welcome",
+        "goodbye",
+        "leave",
+        "image",
+        "card",
+        "banner"
+    ],
+    "permissions": [
+        "send_messages",
+        "attach_files"
+    ],
+    "requirements": [
+        "Pillow"
+    ],
+    "required_privileged_intents": {
+        "members": "Needed to know when members join and leave."
+    },
+    "optional_privileged_intents": {},
+    "min_python_version": [
+        3,
+        11,
+        0
+    ],
+    "end_user_data_statement": "This cog does not store any End User Data.",
+    "type": "COG"
+}

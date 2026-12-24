@@ -24,6 +24,7 @@ body:
         - heist
         - history
         - honeycoms
+        - imgwelcome
         - lockdown
         - messageguard
         - nekosbest
