@@ -1019,4 +1019,6 @@ def default_unlock(heist_type: str) -> int:
         if heist_type in names:
             return UNLOCK_LEVELS.get(key, 1)
     return 1
+
+
 # yes this file is long. alot existed from before on the old cog, so just got a bit longer.
