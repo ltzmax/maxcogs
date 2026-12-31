@@ -40,7 +40,7 @@ class Vanish(commands.Cog):
     Note to admins: It is not recommended to set the timeout duration to very high values as users will not be able to interact in any way in the server during the timeout period.
     """
 
-    __version__: Final[str] = "1.1.0"
+    __version__: Final[str] = "1.2.0"
     __author__: Final[str] = "MAX"
     __docs__: Final[str] = "https://github.com/ltzmax/maxcogs/blob/master/docs/Vanish.md"
 
