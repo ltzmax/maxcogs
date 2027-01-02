@@ -45,6 +45,7 @@ Click a description to read more, or a name to open its docs.
 | [Earthquake](docs/Earthquake.md) | <details><summary>Earthquake alerts from all over the world.</summary>Posts new earthquakes from USGS in a channel. Choose the magnitude, the country and a role to ping.</details> |
 | [EasterHunt](docs/EasterHunt.md) | <details><summary>Hunt for Easter eggs.</summary>Find eggs, work for egg shards, give eggs to others or steal them, and earn achievements.</details> |
 | [Enforce](docs/Enforce.md) | <details><summary>Make users accept your ToS and privacy policy.</summary>They have to accept before they can use any of the bot's commands.</details> |
+| [Giveaways](docs/Giveaways.md) | <details><summary>Highly customizable giveaways.</summary>People enter with a button. Set your own title, emoji and image, choose which roles can or can't enter, ask for a level from the LevelUp cog and reroll winners.</details> |
 | [Heist](https://heist.maxapp.tv/) | <details><summary>Plan heists and climb the ranks.</summary>A crime game with day and night. Make decisions while the heist runs, shop at a black market that only opens at night and play in ranked seasons.</details> |
 | [History](docs/History.md) | <details><summary>See what happened on this day in history.</summary>Shows historical events for a day, in your own timezone.</details> |
 | [HoneyCombs](docs/HoneyCombs.md) | <details><summary>Play the Honeycombs challenge.</summary>For 2 to 456 players. You set the prices, the end time and the odds for each shape.</details> |

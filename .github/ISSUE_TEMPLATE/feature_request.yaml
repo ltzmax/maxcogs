@@ -21,6 +21,8 @@ body:
         - currency
         - earthquake
         - easterhunt
+        - enforce
+        - giveaways
         - heist
         - history
         - honeycoms
