@@ -262,7 +262,7 @@ class ImgWelcome(commands.Cog):
         """Welcome and goodbye cards."""
 
     @imgwelcome.command(name="toggle")
-    async def iw_toggle(self, ctx: commands.Context, kind: Kind, enabled: bool = None):
+    async def iw_toggle(self, ctx: commands.Context, kind: Kind, enabled: bool | None = None):
         """Turn join or leave cards on or off.
 
         **Examples**:
@@ -293,9 +293,9 @@ class ImgWelcome(commands.Cog):
         await ctx.send(f"{kind.title()} cards go to {channel.mention}.")
 
     @imgwelcome.command(name="message")
-    async def iw_message(self, ctx: commands.Context, kind: Kind, *, text: str = None):
-        """Set the text above the card. 
-        
+    async def iw_message(self, ctx: commands.Context, kind: Kind, *, text: str | None = None):
+        """Set the text above the card.
+
         Leave empty to reset, or use `none` for no text.
         Placeholders: `{mention}` `{name}` `{username}` `{server}` `{count}` `{created}` `{joined}`
 
@@ -315,10 +315,10 @@ class ImgWelcome(commands.Cog):
         kind: Kind,
         part: Literal["title", "name", "line"],
         *,
-        text: str = None,
+        text: str | None = None,
     ):
         """Set the text on the card itself
-        
+
         `title`, `name` or `line`. Leave empty to reset.
         Placeholders: `{name}` `{username}` `{server}` `{count}`
 
@@ -342,9 +342,9 @@ class ImgWelcome(commands.Cog):
         )
 
     @imgwelcome.command(name="footer")
-    async def iw_footer(self, ctx: commands.Context, kind: Kind, *, text: str = None):
-        """Set the text under the card (Components V2 only). 
-        
+    async def iw_footer(self, ctx: commands.Context, kind: Kind, *, text: str | None = None):
+        """Set the text under the card (Components V2 only).
+
         Leave empty to reset, `none` to hide.
         Placeholders: `{mention}` `{name}` `{username}` `{server}` `{count}` `{created}` `{joined}`
         Start with `-# ` for small grey text.
@@ -357,7 +357,7 @@ class ImgWelcome(commands.Cog):
         await self._set_text(ctx, kind, "footer", text, 500)
 
     @imgwelcome.command(name="ping")
-    async def iw_ping(self, ctx: commands.Context, enabled: bool = None):
+    async def iw_ping(self, ctx: commands.Context, enabled: bool | None = None):
         """Ping new members, or just show their name.
 
         When off, `{mention}` shows the member's name in bold instead, and nobody gets pinged.
@@ -374,18 +374,17 @@ class ImgWelcome(commands.Cog):
         )
 
     @imgwelcome.command(name="wave")
-    async def iw_wave(self, ctx: commands.Context, enabled: bool = None):
-        """Show a 👋 Say hi button on join cards.
-        """
+    async def iw_wave(self, ctx: commands.Context, enabled: bool | None = None):
+        """Show a 👋 Say hi button on join cards."""
         if enabled is None:
             enabled = not await self.config.guild(ctx.guild).wave()
         await self.config.guild(ctx.guild).wave.set(enabled)
         await ctx.send(f"The 👋 Say hi button is **{'on' if enabled else 'off'}**.")
 
     @imgwelcome.command(name="font")
-    async def iw_font(self, ctx: commands.Context, font: str = None):
-        """Pick the card font. 
-        
+    async def iw_font(self, ctx: commands.Context, font: str | None = None):
+        """Pick the card font.
+
         Run it without a name to preview and pick from a menu.
         Fonts: `clean` `modern` `tech` `gaming` `rounded` `soft` `pixel` `fantasy`
         `scifi` `comic` `cartoon` `esports` `script`
@@ -409,7 +408,7 @@ class ImgWelcome(commands.Cog):
     @imgwelcome.command(name="ring")
     async def iw_ring(self, ctx: commands.Context, style: str):
         """Set the ring around the avatar
-        
+
         `rgb`, `random` or a colour like `#ff4f9a`.
 
         **Examples**:
@@ -428,7 +427,7 @@ class ImgWelcome(commands.Cog):
     @imgwelcome.command(name="background")
     async def iw_background(self, ctx: commands.Context, style: Literal["banner", "random"]):
         """Use the member's banner
-        
+
         falls back to their profile colour or always random colours.
 
         **Examples**:
@@ -439,9 +438,8 @@ class ImgWelcome(commands.Cog):
         await ctx.send(f"Background set to **{style}**.")
 
     @imgwelcome.command(name="cv2")
-    async def iw_cv2(self, ctx: commands.Context, enabled: bool = None):
-        """Send cards in a Components V2 container, or as a plain message with an image.
-        """
+    async def iw_cv2(self, ctx: commands.Context, enabled: bool | None = None):
+        """Send cards in a Components V2 container, or as a plain message with an image."""
         if enabled is None:
             enabled = not await self.config.guild(ctx.guild).cv2()
         await self.config.guild(ctx.guild).cv2.set(enabled)

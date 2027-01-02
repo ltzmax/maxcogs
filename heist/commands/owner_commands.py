@@ -596,7 +596,9 @@ class OwnerCommands:
         )
 
     @heistset.command(name="treasury")
-    async def heistset_treasury(self, ctx: commands.Context, city: str | None = None, amount: int | None = None):
+    async def heistset_treasury(
+        self, ctx: commands.Context, city: str | None = None, amount: int | None = None
+    ):
         """Show or set a city treasury.
 
         **Example**:

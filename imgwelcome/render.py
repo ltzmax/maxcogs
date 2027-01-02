@@ -32,6 +32,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+
 # (Not actual discord name)
 # Kimis build this file and will take care of some stuff with this file to do if anything should break.
 # I can still fix a few things, he has explained to me so there should be no issue for both of us to fix.

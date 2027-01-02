@@ -39,6 +39,7 @@ from . import render
 if TYPE_CHECKING:
     from .imgwelcome import ImgWelcome
 
+
 class WaveButton(discord.ui.DynamicItem[discord.ui.Button], template=r"imgw:wave:(?P<uid>[0-9]+)"):
     def __init__(self, user_id: int):
         super().__init__(
@@ -54,7 +55,7 @@ class WaveButton(discord.ui.DynamicItem[discord.ui.Button], template=r"imgw:wave
     @classmethod
     async def from_custom_id(
         cls, interaction: discord.Interaction, item: discord.ui.Button, match: re.Match[str]
-    ) -> "WaveButton":
+    ) -> WaveButton:
         return cls(int(match["uid"]))
 
     async def callback(self, interaction: discord.Interaction) -> None:
