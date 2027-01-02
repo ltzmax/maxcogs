@@ -3,7 +3,7 @@
         "max"
     ],
     "name": "Giveaways",
-    "install_msg": "Thanks for installing.\nCheck `[p]giveaway guide` for api information.",
+    "install_msg": "Thanks for installing.\nCheck `[p]giveaway guide` for leveler information.",
     "description": "Highly customizable giveaways that people enter with a button. Set your own title, emoji, image and channel, ping a role, choose which roles can or can't enter, ask for a level from LevelUp or Amari, and reroll winners.",
     "short": "Highly customizable giveaways for your server.",
     "hidden": false,
